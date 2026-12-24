@@ -1,2 +1,303 @@
-hello
-zhaojunhao_hugo
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<script>window.__YMOJ_CONFIG__={"apiBase":"https://zu4dfeerbmwecmfz2ddg7guyj5vvpxvjuuohqrux.app.workbuddy.host","share":"WLOU334LLJ"};</script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YMOJ · 在线评测系统</title>
+<meta name="description" content="YMOJ 是一个轻量级在线评测系统，支持 C++ / C / Python / JavaScript 多语言判题与竞赛排名">
+<meta name="theme-color" content="#4f46e5">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%234f46e5'/><stop offset='.5' stop-color='%237c3aed'/><stop offset='1' stop-color='%230891b2'/></linearGradient></defs><rect width='32' height='32' rx='9' fill='url(%23g)'/><path d='M12.4 9.6 6.8 16l5.6 6.4M19.6 9.6 25.2 16l-5.6 6.4' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' fill='none'/><circle cx='16' cy='16' r='1.9' fill='white'/></svg>">
+<link rel="stylesheet" href="/static/vendor/katex.min.css?v=1796878451">
+<link rel="stylesheet" href="/static/css/style.css?v=1796878451">
+
+</head>
+<body>
+<div id="app" v-cloak class="shell">
+  <!-- 顶栏 -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#/" class="brand">
+        <span class="brand-mark">
+          <svg width="19" height="19" viewBox="0 0 19 19" fill="none" aria-hidden="true">
+            <path d="M6.6 4.4 2.9 9.5l3.7 5.1M12.4 4.4l3.7 5.1-3.7 5.1"
+                  stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="9.5" cy="9.5" r="1.55" fill="#fff"/>
+          </svg>
+        </span>
+        <span class="brand-word">
+          <b>YMOJ</b>
+          <small>Online Judge</small>
+        </span>
+      </a>
+      <!-- 被封号只剩申诉一个入口：其余导航点进去全是 403，不如不显示 -->
+      <nav class="nav-links">
+        <template v-if="banned">
+          <a href="#/appeal" class="nav-link"
+             :class="{ active: isActive('/appeal') }">账号申诉</a>
+        </template>
+        <template v-else>
+          <template v-for="n in navItems" :key="n.path">
+            <a v-if="!n.auth || user" :href="'#' + n.path"
+               class="nav-link" :class="{ active: isActive(n.path) }">{{ n.label }}</a>
+          </template>
+        </template>
+      </nav>
+      <div class="topbar-right">
+        <button class="btn btn-ghost btn-sm" @click="toggleTheme" :title="theme === 'light' ? '切换到暗色' : '切换到亮色'">
+          {{ theme === 'light' ? '☾' : '☀' }}
+        </button>
+        <template v-if="user && banned">
+          <div class="user-menu" @click.stop="menuOpen = !menuOpen">
+            <avatar :name="user.nickname || user.username" size="sm" :src="user.avatar"></avatar>
+            <span class="user-name">{{ user.nickname || user.username }}</span>
+            <span style="color:var(--text-3);font-size:10px">▾</span>
+            <div v-if="menuOpen" class="dropdown" @click.stop>
+              <a href="#/appeal" class="dd-item" @click="menuOpen = false">账号申诉</a>
+              <div class="dd-sep"></div>
+              <button class="dd-item danger" @click="logout">退出登录</button>
+            </div>
+          </div>
+        </template>
+        <template v-else-if="user">
+          <a href="#/submit" class="btn btn-primary btn-sm">提交代码</a>
+          <!-- 通知铃铛：工单被回复、讨论区被 @ 时亮红点 -->
+          <div class="bell-wrap" @click.stop="toggleNotif">
+            <button class="bell-btn" :class="{ on: notifUnread > 0 }" title="通知">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                   stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                <path d="M13.7 21a2 2 0 0 1-3.4 0"></path>
+              </svg>
+              <span v-if="notifUnread" class="bell-badge">{{ notifUnread > 99 ? '99+' : notifUnread }}</span>
+            </button>
+            <div v-if="notifOpen" class="dropdown notif-dd" @click.stop>
+              <div class="notif-head">
+                <b>通知</b>
+                <button class="link-btn" v-if="notifUnread" @click="readAllNotif">全部已读</button>
+              </div>
+              <div v-if="!notifItems.length" class="notif-empty">还没有通知</div>
+              <button v-for="n in notifItems" :key="n.id" class="notif-item"
+                      :class="{ unread: !n.read_at }" @click="openNotif(n)">
+                <div class="notif-title">{{ n.title }}</div>
+                <div class="notif-body" v-if="n.body">{{ n.body }}</div>
+                <div class="notif-time">{{ fmtNotifTime(n.created_at) }}</div>
+              </button>
+            </div>
+          </div>
+          <div class="user-menu" @click.stop="menuOpen = !menuOpen">
+            <avatar :name="user.nickname || user.username" size="sm" :src="user.avatar"></avatar>
+            <span class="user-name" :class="nameClass(user.role)">{{ user.nickname || user.username }}</span>
+            <span v-if="user.tag" class="uname-tag">{{ user.tag }}</span>
+            <span style="color:var(--text-3);font-size:10px">▾</span>
+            <div v-if="menuOpen" class="dropdown" @click.stop>
+              <a :href="'#/user/' + user.id" class="dd-item" @click="menuOpen = false">个人主页</a>
+              <a href="#/my/works" class="dd-item" @click="menuOpen = false">我的作品</a>
+              <a href="#/my" class="dd-item" @click="menuOpen = false">我的提交</a>
+              <a href="#/ability" class="dd-item" @click="menuOpen = false">能力面板</a>
+              <a href="#/favorites" class="dd-item" @click="menuOpen = false">我的收藏</a>
+              <a href="#/lists" class="dd-item" @click="menuOpen = false">我的题单</a>
+              <a href="#/contribute" class="dd-item" @click="menuOpen = false">投稿中心</a>
+              <a href="#/messages" class="dd-item" @click="menuOpen = false">私信</a>
+              <a href="#/appeal" class="dd-item" @click="menuOpen = false">账号申诉</a>
+              <a v-if="can('appeal.handle')" href="#/appeals" class="dd-item" @click="menuOpen = false">
+                申诉处理
+              </a>
+              <button class="dd-item" @click="pickAvatar">
+                {{ user.avatar_locked ? '头像已被停用' : (user.avatar ? '更换头像' : '上传头像') }}
+              </button>
+              <a href="#/settings" class="dd-item" @click="menuOpen = false">账号设置</a>
+              <a v-if="canAdmin()" href="#/admin" class="dd-item" @click="menuOpen = false">管理后台</a>
+              <div class="dd-sep"></div>
+              <button class="dd-item danger" @click="logout">退出登录</button>
+            </div>
+          </div>
+        </template>
+        <template v-else>
+          <button class="btn btn-sm" @click="openAuth('login')">登录</button>
+          <button class="btn btn-primary btn-sm" @click="openAuth('register')">免费注册</button>
+        </template>
+      </div>
+    </div>
+  </header>
+
+  <!-- 导航栏「更换头像」用的隐藏选择器：任何页面都能直接换，不用先进账号设置 -->
+  <input ref="avatarInput" type="file" accept="image/*" style="display:none" @change="onAvatarFile">
+
+  <main class="main">
+    <!-- 封禁：全站拦截，只剩申诉页。这条横幅只在「被封着但还停在某个页面」的
+         一瞬间可见——正常情况下 Api 层遇到 403 banned 会直接把人送到 #/appeal。
+         申诉页自己有 ⛔ 大标题，那里不必再挂一条。 -->
+    <div v-if="user && user.banned && route.path !== '/appeal'" class="notice notice-warn ban-banner">
+      <b>你的账号已被封禁</b><span v-if="user.ban_reason">：{{ user.ban_reason }}</span>。
+      账号目前无法使用站内功能，只能在申诉页提交申诉。
+      <a href="#/appeal" style="font-weight:700;text-decoration:underline">去申诉 →</a>
+    </div>
+    <component :is="currentView" :key="routeKey" v-bind="route.props"></component>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <span>
+        <b style="color:var(--text-2);font-weight:700">YMOJ</b> · 轻量级在线评测系统
+        <span class="footer-demo">免费开放 · 非营利 · 无广告</span>
+      </span>
+      <span style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">
+        <a href="#/about" class="footer-link">关于本站</a>
+        <a href="#/privacy" class="footer-link">隐私政策</a>
+        <a href="#/terms" class="footer-link">用户协议</a>
+        <!-- 分享：把带 sharecode 的地址复制出去，别人打开就能进站 -->
+        <button class="footer-link footer-share" @click="copyShare">分享本站</button>
+        <!-- 赞助入口：服务端没配 site.sponsor_url 时这里整块不渲染，
+             页面保持「纯免费、无任何收款入口」的状态 -->
+        <a v-if="sponsor.url" :href="sponsor.url" target="_blank" rel="noopener noreferrer"
+           class="footer-link footer-sponsor" :title="sponsor.text || '支持本站'">💛 支持本站</a>
+        <span class="footer-tech">g++ 13 · Python 3.13 · SQLite</span>
+      </span>
+    </div>
+  </footer>
+
+  <!-- 登录 / 注册 -->
+  <div v-if="authModal" class="modal-mask" @click.self="closeAuth">
+    <div class="modal auth-modal">
+      <div class="auth-split">
+        <aside class="auth-aside">
+          <h2>把每一次<br>提交都变成进步</h2>
+          <p>写代码、交代码、看结果。逐测试点反馈耗时与内存，知道自己卡在哪。</p>
+          <div class="auth-feats">
+            <div class="auth-feat"><i>✓</i><span>C++ / C / Python / JS 四语言</span></div>
+            <div class="auth-feat"><i>✓</i><span>逐测试点时间与内存统计</span></div>
+            <div class="auth-feat"><i>✓</i><span>ACM / OI 双赛制实时排名</span></div>
+            <div class="auth-feat"><i>✓</i><span>题目讨论区与题解分享</span></div>
+          </div>
+        </aside>
+
+        <div class="auth-main">
+          <div class="auth-tabs">
+            <button class="auth-tab" :class="{ on: authMode === 'login' }" @click="switchAuth('login')">登录</button>
+            <button class="auth-tab" :class="{ on: authMode === 'register' }" @click="switchAuth('register')">注册</button>
+          </div>
+
+          <div class="field">
+            <label class="label">用户名</label>
+            <input class="input" v-model="authForm.username" @keyup.enter="doAuth"
+                   :placeholder="authMode === 'login' ? '输入用户名或邮箱' : '3-20 位字母、数字或下划线'"
+                   autocomplete="username">
+          </div>
+          <div class="field" v-if="authMode === 'register'">
+            <label class="label">邮箱
+              <span class="text-3" style="font-weight:500" v-if="!regPolicy.need_email">（选填）</span>
+            </label>
+            <input class="input" v-model="authForm.email" placeholder="用于接收注册验证码"
+                   autocomplete="email">
+          </div>
+          <div class="field" v-if="authMode === 'register' && regPolicy.need_code">
+            <label class="label">邮箱验证码</label>
+            <div class="flex gap-2">
+              <input class="input" v-model="authForm.code" placeholder="6 位数字" maxlength="6"
+                     inputmode="numeric" autocomplete="one-time-code">
+              <button class="btn btn-sm code-btn" @click="sendCode"
+                      :disabled="sendingCode || codeCd > 0">
+                {{ sendingCode ? '发送中…' : (codeCd > 0 ? codeCd + 's 后重发' : '发送验证码') }}
+              </button>
+            </div>
+          </div>
+          <div class="field" v-if="authMode === 'register' && regPolicy.need_captcha">
+            <label class="label">图形验证码 <span class="text-3" style="font-weight:500">（防止机器人批量注册）</span></label>
+            <div class="flex gap-2 items-center">
+              <input class="input" v-model="authForm.captcha" placeholder="看右图填写" maxlength="4"
+                     autocomplete="off" style="flex:1">
+              <button type="button" class="cap-box" @click="refreshCaptcha('register')"
+                      title="看不清？点一下换一张"><img v-if="capReg.img" class="cap-img"
+                      :src="capReg.img" alt="图形验证码"></button>
+            </div>
+          </div>
+          <div class="field" v-if="authMode === 'login' && loginNeedCaptcha">
+            <label class="label">图形验证码 <span class="text-3" style="font-weight:500">（密码错误多次后需要）</span></label>
+            <div class="flex gap-2 items-center">
+              <input class="input" v-model="authForm.captcha" placeholder="看右图填写" maxlength="4"
+                     autocomplete="off" style="flex:1">
+              <button type="button" class="cap-box" @click="refreshCaptcha('login')"
+                      title="看不清？点一下换一张"><img v-if="capLogin.img" class="cap-img"
+                      :src="capLogin.img" alt="图形验证码"></button>
+            </div>
+          </div>
+          <div class="field">
+            <label class="label">密码</label>
+            <input class="input" type="password" v-model="authForm.password" @keyup.enter="doAuth"
+                   :placeholder="authMode === 'login' ? '输入密码' : '至少 8 位，含字母和数字'"
+                   autocomplete="current-password">
+          </div>
+          <div class="field" v-if="authMode === 'register'">
+            <label class="label">确认密码</label>
+            <input class="input" type="password" v-model="authForm.password2" @keyup.enter="doAuth"
+                   placeholder="再输入一次密码" autocomplete="new-password">
+          </div>
+
+          <div v-if="authError" class="auth-error">{{ authError }}</div>
+
+          <button class="btn btn-primary btn-block btn-lg" @click="doAuth" :disabled="authLoading">
+            {{ authLoading ? '处理中…' : (authMode === 'login' ? '登录' : '创建账号') }}
+          </button>
+
+          <p class="text-xs text-3" style="margin-top:14px;line-height:1.7;text-align:center">
+            注册即表示你同意遵守社区规范：<br>
+            不发布违法、侵权或攻击性内容，仅用于算法学习与技术交流。
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 使用条款 -->
+  <div v-if="showTerms" class="modal-mask" @click.self="closeTerms">
+    <div class="modal" style="max-width:620px">
+      <div class="modal-head">
+        <h3 style="font-size:18px">使用条款与内容规范</h3>
+        <p class="text-sm text-3" style="margin-top:4px">请在使用本站前阅读</p>
+      </div>
+      <div class="modal-body terms-body">
+        <h4>一、服务性质</h4>
+        <p>YMOJ 是一个部署在本地的算法练习与评测工具，用于代码学习、算法训练和教学演示。系统在你自己的机器上运行，不对外提供托管服务。</p>
+
+        <h4>二、内容规范</h4>
+        <p>使用讨论区、题解、个人简介等公开功能时，禁止发布以下内容：</p>
+        <ul>
+          <li>违反法律法规、危害国家安全或社会公共利益的信息；</li>
+          <li>淫秽色情、暴力恐怖、赌博诈骗、毒品及管制物品相关信息；</li>
+          <li>侵犯他人著作权、专利权、商标权或商业秘密的内容；</li>
+          <li>人身攻击、歧视、骚扰、隐私泄露等侵害他人合法权益的内容；</li>
+          <li>恶意代码、攻击工具、破解方法等可能危害他人系统安全的内容。</li>
+        </ul>
+        <p>违规内容将被删除，相关账号可能被禁言或封禁。</p>
+
+        <h4>三、代码与知识产权</h4>
+        <p>你提交的代码著作权归你本人所有。请勿提交你无权公开的代码，包括他人作品、公司内部代码或受保密协议约束的内容。题面描述均为原创或基于公有领域算法知识撰写。</p>
+
+        <h4>四、账号与数据</h4>
+        <p>密码经加盐哈希后存储，系统不保存明文密码。请妥善保管自己的账号，不要与他人共用。本站数据保存在本地 SQLite 文件中，卸载或删除该文件即视为清除全部数据。</p>
+
+        <h4>五、安全边界说明</h4>
+        <p>判题沙箱采用进程级资源限制（CPU 时间、内存、文件大小），属于开发与教学级别的隔离，<b>不是安全边界</b>。请勿将本站直接暴露在公网；如需公网部署，应改用容器、nsjail 或 cgroup 等更强的隔离方案，并自行承担运维与合规责任。</p>
+
+        <h4>六、免责声明</h4>
+        <p>本站按「现状」提供，不对判题结果的绝对正确性、数据完整性或服务连续性作出保证。因使用本站产生的任何直接或间接损失，作者不承担责任。</p>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-primary" @click="closeTerms">我已知悉</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toasts">
+    <div v-for="t in toasts" :key="t.id" class="toast" :class="t.type">{{ t.msg }}</div>
+  </div>
+</div>
+
+<script src="/static/js/boot-preload.js?v=1796878451"></script>
+<script src="/static/vendor.bundle.js?v=1796878451"></script>
+<script src="/static/app.bundle.js?v=1796878451"></script>
+<script src="/static/js/boot-fallback.js?v=1796878451"></script>
+
+</body>
+</html>

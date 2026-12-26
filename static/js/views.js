@@ -120,7 +120,7 @@ const HomeView = {
           <div class="hero-actions">
             <a href="#/problems" class="btn btn-primary btn-lg">开始刷题</a>
             <a href="#/contests" class="btn btn-lg">参加比赛</a>
-            <a href="#/rank" class="btn btn-ghost btn-lg">段位 →</a>
+            <a href="#/rank" class="btn btn-ghost btn-lg">Rating →</a>
             <button class="btn btn-ghost btn-lg" @click="randomProblem">随机一题</button>
           </div>
         </div>
@@ -373,8 +373,10 @@ const ProblemsView = {
   components: { Pager, DiffTag, StatusBadge },
   data() {
     return {
-      loading: true, items: [], total: 0, pages: 1, page: 1, size: 50,
-      tags: [], q: '', difficulty: '', tag: '', status: '', ptype: '', favOnly: false,
+      loading: true, items: [], total: 0, pages: 1, page: 1,
+      size: (store.user && store.user.preferences && store.user.preferences.page_size) || 50,
+      sort: (store.user && store.user.preferences && store.user.preferences.default_sort) || 'code',
+      tags: [], followedTags: [], q: '', difficulty: '', tag: '', status: '', ptype: '', favOnly: false,
       difficulties: DIFF_ORDER.slice(),
       problemTypes: [
         { key: '', label: '全部题型' }, { key: 'standard', label: '标准题' },
@@ -383,11 +385,17 @@ const ProblemsView = {
       ],
     };
   },
-  async created() { await this.load(); },
+  async created() {
+    await this.load();
+    if (store.user) {
+      Api.get('/tags/followed').then(d => { this.followedTags = d.items || []; }).catch(() => {});
+    }
+  },
   methods: {
     async load() {
       this.loading = true;
       const p = new URLSearchParams({ page: this.page, size: this.size });
+      if (this.sort && this.sort !== 'code') p.set('sort', this.sort);
       if (this.q) p.set('q', this.q);
       if (this.difficulty) p.set('difficulty', this.difficulty);
       if (this.tag) p.set('tag', this.tag);
@@ -466,8 +474,14 @@ const ProblemsView = {
         <span style="width:1px;height:18px;background:var(--border);margin:0 6px"></span>
         <span class="text-xs text-3" style="font-weight:650">标签</span>
         <span class="chip" :class="{ active: !tag }" @click="tag='';page=1;load()">全部</span>
-        <span v-for="t in tags.slice(0, 10)" :key="t.name" class="chip" :class="{ active: tag === t.name }"
+        <span v-for="t in tags.slice(0, 14)" :key="t.name" class="chip" :class="{ active: tag === t.name }"
               @click="setFilter('tag', t.name)">{{ t.name }} <span style="opacity:.55">{{ t.count }}</span></span>
+        <a href="#/tags" class="link text-xs" style="margin-left:4px">标签广场 →</a>
+      </div>
+      <div v-if="followedTags.length" class="flex gap-2 mt-3" style="flex-wrap:wrap;align-items:center">
+        <span class="text-xs text-3" style="font-weight:650;min-width:32px">关注</span>
+        <span v-for="t in followedTags" :key="t.id" class="chip" :class="{ active: tag === t.name }"
+              @click="setFilter('tag', t.name)">{{ t.name }}</span>
       </div>
       <div class="flex gap-2 mt-3" style="flex-wrap:wrap;align-items:center">
         <span class="text-xs text-3" style="font-weight:650;min-width:32px">题型</span>
@@ -476,7 +490,13 @@ const ProblemsView = {
         </select>
         <span style="width:1px;height:18px;background:var(--border);margin:0 6px"></span>
         <span v-if="store.user" class="chip" :class="{ active: favOnly }" @click="favOnly=!favOnly;page=1;load()">☆ 只看收藏</span>
-        <a href="#/favorites" class="link" style="margin-left:auto">我的收藏 →</a>
+        <select class="input" style="width:auto;margin-left:auto" v-model="sort" @change="page=1;load()">
+          <option value="code">按题号</option>
+          <option value="difficulty">按难度</option>
+          <option value="pass_rate">按通过率</option>
+          <option value="submissions">按提交数</option>
+        </select>
+        <a href="#/favorites" class="link">我的收藏 →</a>
       </div>
     </div>
 
@@ -736,12 +756,12 @@ const ProblemView = {
                   title="公开但未上架：拿到链接的人可以打开，但不会出现在题库列表里">私有公开</span>
             <div v-if="p.can_edit || p.can_publish || p.is_author" class="pb-actions">
               <a v-if="p.can_edit" class="btn btn-sm btn-primary"
-                 :href="'#/admin?tab=problems&edit=' + p.id">编辑题目</a>
+                 :href="'#/problem/' + p.id + '/edit'">编辑题目</a>
               <div class="pb-more">
                 <button class="btn btn-sm" @click="more = !more">更多 ▾</button>
                 <div v-if="more" class="pb-menu-mask" @click="more = false"></div>
                 <div v-if="more" class="pb-menu">
-                  <a v-if="p.can_edit" :href="'#/admin?tab=problems&edit=' + p.id">编辑题面 / 测试数据</a>
+                  <a v-if="p.can_edit" :href="'#/problem/' + p.id + '/edit'">编辑题面 / 测试数据</a>
                   <button type="button" @click="copyLink">复制题目链接</button>
                   <button v-if="p.can_edit_visibility" type="button" @click="toggleVisibility">
                     {{ p.visibility === 'public' ? '设为隐藏（仅自己可见）' : '设为公开（链接可见）' }}
@@ -826,6 +846,8 @@ const ProblemView = {
             </div>
             <data-package :problem-id="p.id" :cases="p.data_cases" :bytes="p.data_bytes"></data-package>
           </template>
+
+          <review-panel :pid="p.id"></review-panel>
 
           <div class="flex gap-2 mt-4" style="border-top:1px solid var(--border);padding-top:14px">
             <a v-if="p.prev_id" :href="'#/problem/' + p.prev_id" class="btn btn-sm">← 上一题</a>
@@ -960,9 +982,7 @@ const ProblemView = {
             <span class="text-sm text-2">判题模式</span><span class="text-sm">{{ compareModeName(p.compare_mode) }}{{ p.partial ? ' · 部分分' : '' }}</span>
           </div>
           <div style="border-top:1px solid var(--border);margin-top:8px;padding-top:8px">
-            <div class="flex gap-1" style="flex-wrap:wrap">
-              <span v-for="t in p.tags" :key="t" class="tag">{{ t }}</span>
-            </div>
+            <tag-panel :problem="p"></tag-panel>
           </div>
         </div>
 

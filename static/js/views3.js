@@ -511,19 +511,15 @@ const AbilityView = {
     <div v-if="!store.user" class="card card-pad" style="text-align:center;padding:60px 20px">请先登录</div>
     <div v-else-if="loading"><loading></loading></div>
     <template v-else-if="d">
-      <!-- 段位卡 -->
+      <!-- Rating 卡 -->
       <div class="card card-pad mb-3" style="background:linear-gradient(120deg,var(--bg-2),var(--bg-1))">
         <div class="flex-between" style="flex-wrap:wrap;gap:12px">
           <div>
-            <div class="text-2">当前段位</div>
+            <div class="text-2">练习折算 Rating</div>
             <div style="font-size:30px;font-weight:800;color:var(--brand)">{{ d.rank }}</div>
             <div class="text-2 mt-1">已解决 <b class="num">{{ d.solved }}</b> 题 · 提交 {{ d.submissions }} 次 · 通过率 {{ d.pass_rate }}%</div>
           </div>
-          <div v-if="d.next_rank" style="min-width:220px">
-            <div class="text-2 mb-1">距下一段位「{{ d.next_rank }}」还差 {{ d.rank_progress }}%</div>
-            <div class="bar-track" style="height:10px"><div class="bar-fill" :style="{width: d.rank_progress + '%'}"></div></div>
-          </div>
-          <div v-else class="chip active">已达最高段位 🏆</div>
+          <a href="#/rank" class="btn btn-sm">查看 Rating & YM →</a>
         </div>
       </div>
       <div class="grid grid-4 mb-3">

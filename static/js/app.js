@@ -31,11 +31,22 @@ const ROUTE_TABLE = [
   { re: /^\/submission\/(\d+)$/, view: 'SubmissionView', param: 1, nav: '/submissions' },
   { re: /^\/ranking$/, view: 'RankingView', nav: '/ranking' },
   { re: /^\/rank$/, view: 'RankView', nav: '/rank' },
+  { re: /^\/invest$/, view: 'InvestView', nav: '/invest' },
+  { re: /^\/problem\/new$/, view: 'ProblemEditorView', nav: '' },
+  { re: /^\/problem\/(\d+)\/edit$/, view: 'ProblemEditorView', param: 1, nav: '' },
+  { re: /^\/contest\/new$/, view: 'ContestEditorView', nav: '' },
+  { re: /^\/contest\/(\d+)\/edit$/, view: 'ContestEditorView', param: 1, nav: '' },
+  { re: /^\/tags$/, view: 'TagsView', nav: '/tags' },
+  { re: /^\/tag\/(\d+)$/, view: 'TagDetailView', param: 1, nav: '/tags' },
+  { re: /^\/staff$/, view: 'StaffView', nav: '/staff' },
+  { re: /^\/achievements$/, view: 'AchievementsView', nav: '/achievements' },
+  { re: /^\/preferences$/, view: 'PreferencesView', nav: '' },
   { re: /^\/contests$/, view: 'ContestsView', nav: '/contests' },
   { re: /^\/contest\/(\d+)$/, view: 'ContestView', param: 1, nav: '/contests' },
   { re: /^\/discuss$/, view: 'DiscussView', nav: '/discuss' },
   { re: /^\/post\/(\d+)$/, view: 'PostView', param: 1, nav: '/discuss' },
   { re: /^\/solution\/(\d+)$/, view: 'SolutionView', param: 1, nav: '/discuss' },
+  { re: /^\/judgement$/, view: 'JudgementView', nav: '/judgement' },
   { re: /^\/tickets$/, view: 'TicketsView', nav: '/tickets' },
   { re: /^\/ticket\/(\d+)$/, view: 'TicketView', param: 1, nav: '/tickets' },
   { re: /^\/messages$/, view: 'MessagesView', nav: '/messages' },
@@ -57,7 +68,9 @@ const VIEWS = {
   HomeView, ProblemsView, ContributeView, ProblemView, SubmitView, SubmissionsView, SubmissionView,
   TrainingView, FavoritesView, ListsView, ListDetailView, AbilityView, WeakBookView,
   RankingView, ContestsView, ContestView, DiscussView, PostView, SolutionView,
-  RankView,
+  RankView, JudgementView,
+  TagsView, TagDetailView, StaffView, AchievementsView, PreferencesView,
+  InvestView, ProblemEditorView, ContestEditorView,
   AppealView, WorksView,
   TicketsView, TicketView, MessagesView,
   UserView, SettingsView, AdminView, NotFoundView,
@@ -87,13 +100,21 @@ const App = {
         { path: '/problems', label: '题库' },
         { path: '/training', label: '训练' },
         { path: '/contests', label: '比赛' },
-        { path: '/rank', label: '段位' },
+        { path: '/rank', label: 'Rating' },
+        { path: '/invest', label: '投资', auth: true },
         { path: '/ranking', label: '排行' },
+        { path: '/tags', label: '标签' },
+        { path: '/achievements', label: '成就' },
+        { path: '/staff', label: '管理组' },
+        { path: '/judgement', label: '陶片放逐' },
         { path: '/discuss', label: '讨论' },
         { path: '/tickets', label: '工单' },
         { path: '/messages', label: '私信', auth: true },
       ],
+      // 顶栏只保留洛谷式的一级主入口，其余功能全部收进左侧图标栏，避免顶栏拥挤
+      topNav: ['/', '/problems', '/contests', '/discuss', '/rank'],
       theme: store.theme,
+      railOpen: LS.get('oj_rail_open') !== '0',
       menuOpen: false,
       authMode: 'login',
       authModal: false,
@@ -155,6 +176,7 @@ const App = {
     // 通知：登录后拉一次，之后靠切页 / 点铃铛刷新
     this.$watch('user', u => { if (u) loadNotifications(); else { notif.unread = 0; notif.items = []; } },
       { immediate: true });
+    this.$watch('railOpen', v => LS.set('oj_rail_open', v ? '1' : '0'));
     // 注册规则（要邮箱 / 要打码）只在真的打开注册框时才需要，
     // 以前每次进站都白拉一次 policy + 一张验证码图，白白多两个往返。
   },
@@ -165,10 +187,49 @@ const App = {
       if (path === '/') return this.route.path === '/';
       return this.route.nav === path;
     },
+    railIcon(path) {
+      // 左侧窄栏的线性图标，统一 20×20、currentColor
+      const s = (inner) => '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + '</svg>';
+      const M = {
+        '/': s('<path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M9.5 20v-5.5h5V20"/>'),
+        '/problems': s('<path d="M4 5.5h16v13H4z"/><path d="M8 9h8M8 12.5h8M8 16h5"/>'),
+        '/training': s('<path d="M4 18 9 13l4 3 7-8"/><path d="M16 8h4v4"/>'),
+        '/contests': s('<path d="M7 4h10v4a5 5 0 0 1-10 0z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/><path d="M12 13v4M8.5 20h7"/>'),
+        '/rank': s('<path d="M12 3 14.8 8.7 21 9.6l-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/>'),
+        '/invest': s('<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/><path d="M3 21h18"/>'),
+        '/ranking': s('<path d="M4 20V11M10 20V5M16 20v-7M22 20H2"/>'),
+        '/tags': s('<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V4h9l8.6 8.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.2"/>'),
+        '/achievements': s('<circle cx="12" cy="9" r="6"/><path d="M8.5 14.5 7 21l5-2.5L17 21l-1.5-6.5"/>'),
+        '/staff': s('<circle cx="9" cy="8" r="3"/><path d="M3 20v-1a6 6 0 0 1 12 0v1"/><path d="M17 11a3 3 0 1 0-1-5.8M17 14a5 5 0 0 1 4 5v1"/>'),
+        '/preferences': s('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2 2-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6V21h-3v-.1a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1-2-2 .1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H3v-3h.1a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1 2-2 .1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.6V3h3v.1a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1 2 2-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.6 1H21v3h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+        '/judgement': s('<path d="M12 3v18M5 7h14"/><path d="M6 7l-3 7h6zM18 7l-3 7h6z"/>'),
+        '/discuss': s('<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>'),
+        '/tickets': s('<path d="M4 6h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4z"/><path d="M12 6v12"/>'),
+        '/messages': s('<path d="M4 5h16v12H8l-4 3z"/><path d="M8 10h8M8 13h5"/>'),
+        '/appeal': s('<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>'),
+        'theme': s('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
+      };
+      return M[path] || M['/'];
+    },
     applyTheme(t) {
       document.documentElement.setAttribute('data-theme', t);
       store.theme = t;
       LS.set('oj_theme', t);
+    },
+    /* 把账号偏好即时应用到界面：主题、字号、代码字号、缩进、侧栏 */
+    applyPrefs(p) {
+      if (!p) return;
+      const t = p.theme === 'system'
+        ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+        : (p.theme || 'light');
+      this.applyTheme(t);
+      this.railOpen = !!p.rail_open;
+      const root = document.documentElement;
+      root.style.setProperty('--prefs-font', (p.font_size || 14) + 'px');
+      root.style.setProperty('--prefs-code-font', (p.editor_font_size || 14) + 'px');
+      root.style.setProperty('--prefs-tab', (p.editor_tab || 4) + 'ch');
+      root.style.setProperty('--prefs-wrap', p.editor_wrap ? 'pre-wrap' : 'pre');
+      if (p.default_lang) LS.set('oj_lang', p.default_lang);
     },
     toggleTheme() {
       this.theme = this.theme === 'light' ? 'dark' : 'light';
@@ -179,6 +240,7 @@ const App = {
       const pre = window.__BOOT__ && window.__BOOT__['/api/auth/me'];
       if (pre && pre.user) {
         store.user = pre.user;
+        this.applyPrefs(pre.user.preferences);
         store.ready = true;
         return;
       }
@@ -186,6 +248,7 @@ const App = {
         try {
           const d = await Api.get('/auth/me');
           store.user = d.user;
+          this.applyPrefs(d.user.preferences);
         } catch (e) {
           Api.clearToken();
         }
@@ -314,6 +377,7 @@ const App = {
         }
         Api.setToken(d.token);
         store.user = d.user;
+        this.applyPrefs(d.user.preferences);
         this.authModal = false;
         document.removeEventListener('keydown', this.escClose);
         toast(isLogin ? '欢迎回来，' + (d.user.nickname || d.user.username) : '注册成功，开始你的第一道题', 'ok');
@@ -432,7 +496,7 @@ app.mixin({
 
 const GLOBAL_COMPONENTS = {
   StatusBadge, DiffTag, Pager, Avatar, AvatarPick, UName, MdView, CodeEditor, Sparkline, Donut, Heatmap, Modal, Loading,
-  DataPackage,
+  DataPackage, TagPill, TagPanel, ReviewPanel,
 };
 Object.keys(GLOBAL_COMPONENTS).forEach(k => app.component(k, GLOBAL_COMPONENTS[k]));
 // 模板里写的是 <uname>，Vue 只会按 'uname' 去找，不会把 'UName' 匹配过来

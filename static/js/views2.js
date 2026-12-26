@@ -1352,17 +1352,19 @@ const SolutionView = {
 /* ---------------------------- 个人主页 ---------------------------- */
 const UserView = {
   props: { id: [String, Number] },
-  data() { return { loading: true, u: null, stats: {}, heat: {}, subs: [], charts: {}, pmOn: true }; },
+  data() { return { loading: true, u: null, stats: {}, heat: {}, subs: [], charts: {}, pmOn: true, ach: null }; },
   async created() {
     Api.get('/meta').then(m => { this.pmOn = !!(m.features && m.features.pm); }).catch(() => {});
     try {
       const d = await Api.get('/users/' + this.id);
       this.u = d.user; this.stats = d.stats;
-      const [h, s] = await Promise.all([
+      const [h, s, a] = await Promise.all([
         Api.get('/stats/heatmap?user_id=' + this.id),
         Api.get('/submissions?user_id=' + this.id + '&size=12'),
+        Api.get('/achievements?user_id=' + this.id).catch(() => null),
       ]);
       this.heat = h.items; this.subs = s.items;
+      this.ach = a;
     } catch (e) { toast(e.message, 'err'); }
     this.loading = false;
   },
@@ -1438,6 +1440,21 @@ const UserView = {
               </tbody>
             </table>
           </div>
+        </div>
+      </div>
+      <div v-if="ach" class="card card-pad">
+        <div class="card-head">
+          <div class="card-title">成就与签到</div>
+          <a href="#/achievements" class="link text-xs">全部 →</a>
+        </div>
+        <div class="flex items-center gap-2 text-sm text-2 mb-2">
+          <span>已解锁 <b>{{ ach.unlocked_count }}</b> / {{ ach.total }} 枚勋章</span>
+          <span v-if="ach.checkin">· 连续签到 <b>{{ ach.checkin.streak }}</b> 天</span>
+        </div>
+        <div class="flex gap-2 wrap">
+          <span v-for="a in ach.items.filter(x => x.unlocked).slice(0, 8)" :key="a.key"
+                class="chip" :title="a.desc">{{ a.icon }} {{ a.name }}</span>
+          <span v-if="!ach.unlocked_count" class="text-xs text-3">还没有解锁成就，去做题或签到吧</span>
         </div>
       </div>
       <div class="card card-pad">
@@ -3402,8 +3419,8 @@ const AdminView = {
           </span>
         </div>
         <div class="flex gap-2 items-center">
-          <button v-if="can('problem.create')" class="btn btn-primary btn-sm"
-                  @click="editProblem(null)">+ 新建题目</button>
+          <a v-if="can('problem.create')" class="btn btn-primary btn-sm"
+             href="#/problem/new">+ 新建题目</a>
           <input class="input" style="width:180px" v-model="apQ" @input="apSearch"
                  placeholder="搜索编号 / 标题">
           <select class="select" style="width:130px" v-model="apDiff" @change="apFilter">
@@ -3441,7 +3458,7 @@ const AdminView = {
               <td class="right mono">{{ p.total_submissions }}</td>
               <td class="right mono">{{ p.pass_rate }}%</td>
               <td class="right">
-                <button class="btn btn-sm" @click="editProblem(p)">{{ can('problem.edit') ? '编辑' : '查看' }}</button>
+                <a class="btn btn-sm" :href="'#/problem/' + p.id + '/edit'">{{ can('problem.edit') ? '编辑' : '查看' }}</a>
                 <button v-if="can('problem.delete')" class="btn btn-sm btn-danger" style="margin-left:6px" @click="removeProblem(p)">删除</button>
               </td>
             </tr>
@@ -3601,7 +3618,10 @@ const AdminView = {
     <div v-else-if="tab === 'contests'" class="grid gap-4" style="align-items:start"
          :style="{ gridTemplateColumns: can('contest.create') ? '340px minmax(0,1fr)' : 'minmax(0,1fr)' }">
       <div v-if="can('contest.create')" class="card card-pad">
-        <div class="card-title mb-3">新建比赛</div>
+        <div class="flex-between mb-3">
+          <div class="card-title">快捷新建</div>
+          <a class="btn btn-sm btn-primary" href="#/contest/new">全页编辑器 →</a>
+        </div>
         <div class="field"><label class="label">标题</label><input class="input" v-model="newContest.title"></div>
         <div class="field"><label class="label">描述</label><textarea class="textarea" rows="2" v-model="newContest.description"></textarea></div>
         <div class="field"><label class="label">开始时间</label><input class="input" type="datetime-local" v-model="newContest.start"></div>
@@ -3690,6 +3710,8 @@ const AdminView = {
             <div class="text-xs text-3">{{ fmtTime(c.start_at) }} — {{ fmtTime(c.end_at) }} · {{ contestRuleName(c.rule) }}</div>
           </div>
           <span class="contest-status" :class="'cs-' + c.status">{{ c.status }}</span>
+          <a v-if="can('contest.create')" class="btn btn-sm" style="margin-left:8px"
+             :href="'#/contest/' + c.id + '/edit'">编辑</a>
           <button v-if="can('contest.delete')" class="btn btn-sm btn-danger"
                   style="margin-left:8px" @click="removeContest(c)">删除</button>
         </div>

@@ -966,14 +966,11 @@ const Loading = {
 /* ============================================================
    关于 / 隐私政策 / 用户协议
    ------------------------------------------------------------
-   这三个页面是「公益站」的合规底座，不是装饰。定位说明白、数据规则写清楚，
+   这三个页面是本站的合规底座，不是装饰。定位说明白、数据规则写清楚，
    将来无论谁看到这个站、或者有人来问，都有据可依。
 
    写作口径（改动前请先读）：
      * 本站是「免费开放的算法练习平台」，不收费、无广告、无会员；
-     * 不用「公益组织」「基金会」「募捐」这类词——那些在中国法下有特定含义，
-       个人未经登记不能使用；
-     * 不用「付费」「订阅」「解锁」这类经营行为词汇；
      * 服务可用性必须明说「不保证」，这是运营者的基本自我保护。
    ============================================================ */
 
@@ -1038,7 +1035,7 @@ const AboutView = {
   template: `
   <div class="legal-wrap">
     <legal-head icon="📘" title="关于本站"
-      sub="一个免费开放、非营利性质的算法练习平台"></legal-head>
+      sub="一个免费开放的算法练习与在线评测平台"></legal-head>
     <legal-nav></legal-nav>
 
     <div class="card card-pad legal-card">
@@ -1053,13 +1050,9 @@ const AboutView = {
       <div class="legal-callout">
         <p><b>完全免费。</b>所有题目、比赛、题解、讨论功能全部开放，不存在任何付费内容。</p>
         <p><b>没有广告。</b>页面里没有广告位、没有第三方推广、没有导流链接。</p>
-        <p><b>非营利。</b>本站不销售任何商品或服务，不提供会员、订阅或付费解锁。</p>
+        <p><b>免费开放。</b>本站不销售任何商品或服务，不提供会员、订阅或付费解锁；站内 Rating、YM 值与投资均为虚拟成长数值，不涉及真实资金。</p>
         <p><b>由个人业余维护。</b>它不是企业产品，没有客服团队，也没有商业承诺。</p>
       </div>
-      <p class="text-3 text-sm" style="margin-top:10px">
-        说明：本站不使用「公益组织」「基金会」等称谓。在中国法律下，这些名称有特定的登记要求；
-        本站只是一个人维护的免费学习项目，严格遵守这一区分。
-      </p>
 
       <h3 class="legal-h3">现在有多少内容</h3>
       <div v-if="stats" class="legal-stats">
@@ -1234,7 +1227,7 @@ const TermsView = {
 
       <h3 class="legal-h3">一、服务性质</h3>
       <p>
-        YMOJ 是一个<b>免费、非营利</b>的算法练习与在线评测平台，由个人业余维护。
+        YMOJ 是一个<b>免费开放</b>的算法练习与在线评测平台，由个人业余维护。
         本站不提供任何付费服务，不销售商品，不提供会员或订阅。
       </p>
       <p>
@@ -1443,7 +1436,7 @@ const HomeView = {
           <div class="hero-actions">
             <a href="#/problems" class="btn btn-primary btn-lg">开始刷题</a>
             <a href="#/contests" class="btn btn-lg">参加比赛</a>
-            <a href="#/rank" class="btn btn-ghost btn-lg">段位 →</a>
+            <a href="#/rank" class="btn btn-ghost btn-lg">Rating →</a>
             <button class="btn btn-ghost btn-lg" @click="randomProblem">随机一题</button>
           </div>
         </div>
@@ -1696,8 +1689,10 @@ const ProblemsView = {
   components: { Pager, DiffTag, StatusBadge },
   data() {
     return {
-      loading: true, items: [], total: 0, pages: 1, page: 1, size: 50,
-      tags: [], q: '', difficulty: '', tag: '', status: '', ptype: '', favOnly: false,
+      loading: true, items: [], total: 0, pages: 1, page: 1,
+      size: (store.user && store.user.preferences && store.user.preferences.page_size) || 50,
+      sort: (store.user && store.user.preferences && store.user.preferences.default_sort) || 'code',
+      tags: [], followedTags: [], q: '', difficulty: '', tag: '', status: '', ptype: '', favOnly: false,
       difficulties: DIFF_ORDER.slice(),
       problemTypes: [
         { key: '', label: '全部题型' }, { key: 'standard', label: '标准题' },
@@ -1706,11 +1701,17 @@ const ProblemsView = {
       ],
     };
   },
-  async created() { await this.load(); },
+  async created() {
+    await this.load();
+    if (store.user) {
+      Api.get('/tags/followed').then(d => { this.followedTags = d.items || []; }).catch(() => {});
+    }
+  },
   methods: {
     async load() {
       this.loading = true;
       const p = new URLSearchParams({ page: this.page, size: this.size });
+      if (this.sort && this.sort !== 'code') p.set('sort', this.sort);
       if (this.q) p.set('q', this.q);
       if (this.difficulty) p.set('difficulty', this.difficulty);
       if (this.tag) p.set('tag', this.tag);
@@ -1789,8 +1790,14 @@ const ProblemsView = {
         <span style="width:1px;height:18px;background:var(--border);margin:0 6px"></span>
         <span class="text-xs text-3" style="font-weight:650">标签</span>
         <span class="chip" :class="{ active: !tag }" @click="tag='';page=1;load()">全部</span>
-        <span v-for="t in tags.slice(0, 10)" :key="t.name" class="chip" :class="{ active: tag === t.name }"
+        <span v-for="t in tags.slice(0, 14)" :key="t.name" class="chip" :class="{ active: tag === t.name }"
               @click="setFilter('tag', t.name)">{{ t.name }} <span style="opacity:.55">{{ t.count }}</span></span>
+        <a href="#/tags" class="link text-xs" style="margin-left:4px">标签广场 →</a>
+      </div>
+      <div v-if="followedTags.length" class="flex gap-2 mt-3" style="flex-wrap:wrap;align-items:center">
+        <span class="text-xs text-3" style="font-weight:650;min-width:32px">关注</span>
+        <span v-for="t in followedTags" :key="t.id" class="chip" :class="{ active: tag === t.name }"
+              @click="setFilter('tag', t.name)">{{ t.name }}</span>
       </div>
       <div class="flex gap-2 mt-3" style="flex-wrap:wrap;align-items:center">
         <span class="text-xs text-3" style="font-weight:650;min-width:32px">题型</span>
@@ -1799,7 +1806,13 @@ const ProblemsView = {
         </select>
         <span style="width:1px;height:18px;background:var(--border);margin:0 6px"></span>
         <span v-if="store.user" class="chip" :class="{ active: favOnly }" @click="favOnly=!favOnly;page=1;load()">☆ 只看收藏</span>
-        <a href="#/favorites" class="link" style="margin-left:auto">我的收藏 →</a>
+        <select class="input" style="width:auto;margin-left:auto" v-model="sort" @change="page=1;load()">
+          <option value="code">按题号</option>
+          <option value="difficulty">按难度</option>
+          <option value="pass_rate">按通过率</option>
+          <option value="submissions">按提交数</option>
+        </select>
+        <a href="#/favorites" class="link">我的收藏 →</a>
       </div>
     </div>
 
@@ -2059,12 +2072,12 @@ const ProblemView = {
                   title="公开但未上架：拿到链接的人可以打开，但不会出现在题库列表里">私有公开</span>
             <div v-if="p.can_edit || p.can_publish || p.is_author" class="pb-actions">
               <a v-if="p.can_edit" class="btn btn-sm btn-primary"
-                 :href="'#/admin?tab=problems&edit=' + p.id">编辑题目</a>
+                 :href="'#/problem/' + p.id + '/edit'">编辑题目</a>
               <div class="pb-more">
                 <button class="btn btn-sm" @click="more = !more">更多 ▾</button>
                 <div v-if="more" class="pb-menu-mask" @click="more = false"></div>
                 <div v-if="more" class="pb-menu">
-                  <a v-if="p.can_edit" :href="'#/admin?tab=problems&edit=' + p.id">编辑题面 / 测试数据</a>
+                  <a v-if="p.can_edit" :href="'#/problem/' + p.id + '/edit'">编辑题面 / 测试数据</a>
                   <button type="button" @click="copyLink">复制题目链接</button>
                   <button v-if="p.can_edit_visibility" type="button" @click="toggleVisibility">
                     {{ p.visibility === 'public' ? '设为隐藏（仅自己可见）' : '设为公开（链接可见）' }}
@@ -2149,6 +2162,8 @@ const ProblemView = {
             </div>
             <data-package :problem-id="p.id" :cases="p.data_cases" :bytes="p.data_bytes"></data-package>
           </template>
+
+          <review-panel :pid="p.id"></review-panel>
 
           <div class="flex gap-2 mt-4" style="border-top:1px solid var(--border);padding-top:14px">
             <a v-if="p.prev_id" :href="'#/problem/' + p.prev_id" class="btn btn-sm">← 上一题</a>
@@ -2283,9 +2298,7 @@ const ProblemView = {
             <span class="text-sm text-2">判题模式</span><span class="text-sm">{{ compareModeName(p.compare_mode) }}{{ p.partial ? ' · 部分分' : '' }}</span>
           </div>
           <div style="border-top:1px solid var(--border);margin-top:8px;padding-top:8px">
-            <div class="flex gap-1" style="flex-wrap:wrap">
-              <span v-for="t in p.tags" :key="t" class="tag">{{ t }}</span>
-            </div>
+            <tag-panel :problem="p"></tag-panel>
           </div>
         </div>
 
@@ -3979,17 +3992,19 @@ const SolutionView = {
 /* ---------------------------- 个人主页 ---------------------------- */
 const UserView = {
   props: { id: [String, Number] },
-  data() { return { loading: true, u: null, stats: {}, heat: {}, subs: [], charts: {}, pmOn: true }; },
+  data() { return { loading: true, u: null, stats: {}, heat: {}, subs: [], charts: {}, pmOn: true, ach: null }; },
   async created() {
     Api.get('/meta').then(m => { this.pmOn = !!(m.features && m.features.pm); }).catch(() => {});
     try {
       const d = await Api.get('/users/' + this.id);
       this.u = d.user; this.stats = d.stats;
-      const [h, s] = await Promise.all([
+      const [h, s, a] = await Promise.all([
         Api.get('/stats/heatmap?user_id=' + this.id),
         Api.get('/submissions?user_id=' + this.id + '&size=12'),
+        Api.get('/achievements?user_id=' + this.id).catch(() => null),
       ]);
       this.heat = h.items; this.subs = s.items;
+      this.ach = a;
     } catch (e) { toast(e.message, 'err'); }
     this.loading = false;
   },
@@ -4065,6 +4080,21 @@ const UserView = {
               </tbody>
             </table>
           </div>
+        </div>
+      </div>
+      <div v-if="ach" class="card card-pad">
+        <div class="card-head">
+          <div class="card-title">成就与签到</div>
+          <a href="#/achievements" class="link text-xs">全部 →</a>
+        </div>
+        <div class="flex items-center gap-2 text-sm text-2 mb-2">
+          <span>已解锁 <b>{{ ach.unlocked_count }}</b> / {{ ach.total }} 枚勋章</span>
+          <span v-if="ach.checkin">· 连续签到 <b>{{ ach.checkin.streak }}</b> 天</span>
+        </div>
+        <div class="flex gap-2 wrap">
+          <span v-for="a in ach.items.filter(x => x.unlocked).slice(0, 8)" :key="a.key"
+                class="chip" :title="a.desc">{{ a.icon }} {{ a.name }}</span>
+          <span v-if="!ach.unlocked_count" class="text-xs text-3">还没有解锁成就，去做题或签到吧</span>
         </div>
       </div>
       <div class="card card-pad">
@@ -6029,8 +6059,8 @@ const AdminView = {
           </span>
         </div>
         <div class="flex gap-2 items-center">
-          <button v-if="can('problem.create')" class="btn btn-primary btn-sm"
-                  @click="editProblem(null)">+ 新建题目</button>
+          <a v-if="can('problem.create')" class="btn btn-primary btn-sm"
+             href="#/problem/new">+ 新建题目</a>
           <input class="input" style="width:180px" v-model="apQ" @input="apSearch"
                  placeholder="搜索编号 / 标题">
           <select class="select" style="width:130px" v-model="apDiff" @change="apFilter">
@@ -6068,7 +6098,7 @@ const AdminView = {
               <td class="right mono">{{ p.total_submissions }}</td>
               <td class="right mono">{{ p.pass_rate }}%</td>
               <td class="right">
-                <button class="btn btn-sm" @click="editProblem(p)">{{ can('problem.edit') ? '编辑' : '查看' }}</button>
+                <a class="btn btn-sm" :href="'#/problem/' + p.id + '/edit'">{{ can('problem.edit') ? '编辑' : '查看' }}</a>
                 <button v-if="can('problem.delete')" class="btn btn-sm btn-danger" style="margin-left:6px" @click="removeProblem(p)">删除</button>
               </td>
             </tr>
@@ -6228,7 +6258,10 @@ const AdminView = {
     <div v-else-if="tab === 'contests'" class="grid gap-4" style="align-items:start"
          :style="{ gridTemplateColumns: can('contest.create') ? '340px minmax(0,1fr)' : 'minmax(0,1fr)' }">
       <div v-if="can('contest.create')" class="card card-pad">
-        <div class="card-title mb-3">新建比赛</div>
+        <div class="flex-between mb-3">
+          <div class="card-title">快捷新建</div>
+          <a class="btn btn-sm btn-primary" href="#/contest/new">全页编辑器 →</a>
+        </div>
         <div class="field"><label class="label">标题</label><input class="input" v-model="newContest.title"></div>
         <div class="field"><label class="label">描述</label><textarea class="textarea" rows="2" v-model="newContest.description"></textarea></div>
         <div class="field"><label class="label">开始时间</label><input class="input" type="datetime-local" v-model="newContest.start"></div>
@@ -6317,6 +6350,8 @@ const AdminView = {
             <div class="text-xs text-3">{{ fmtTime(c.start_at) }} — {{ fmtTime(c.end_at) }} · {{ contestRuleName(c.rule) }}</div>
           </div>
           <span class="contest-status" :class="'cs-' + c.status">{{ c.status }}</span>
+          <a v-if="can('contest.create')" class="btn btn-sm" style="margin-left:8px"
+             :href="'#/contest/' + c.id + '/edit'">编辑</a>
           <button v-if="can('contest.delete')" class="btn btn-sm btn-danger"
                   style="margin-left:8px" @click="removeContest(c)">删除</button>
         </div>
@@ -8588,19 +8623,15 @@ const AbilityView = {
     <div v-if="!store.user" class="card card-pad" style="text-align:center;padding:60px 20px">请先登录</div>
     <div v-else-if="loading"><loading></loading></div>
     <template v-else-if="d">
-      <!-- 段位卡 -->
+      <!-- Rating 卡 -->
       <div class="card card-pad mb-3" style="background:linear-gradient(120deg,var(--bg-2),var(--bg-1))">
         <div class="flex-between" style="flex-wrap:wrap;gap:12px">
           <div>
-            <div class="text-2">当前段位</div>
+            <div class="text-2">练习折算 Rating</div>
             <div style="font-size:30px;font-weight:800;color:var(--brand)">{{ d.rank }}</div>
             <div class="text-2 mt-1">已解决 <b class="num">{{ d.solved }}</b> 题 · 提交 {{ d.submissions }} 次 · 通过率 {{ d.pass_rate }}%</div>
           </div>
-          <div v-if="d.next_rank" style="min-width:220px">
-            <div class="text-2 mb-1">距下一段位「{{ d.next_rank }}」还差 {{ d.rank_progress }}%</div>
-            <div class="bar-track" style="height:10px"><div class="bar-fill" :style="{width: d.rank_progress + '%'}"></div></div>
-          </div>
-          <div v-else class="chip active">已达最高段位 🏆</div>
+          <a href="#/rank" class="btn btn-sm">查看 Rating & YM →</a>
         </div>
       </div>
       <div class="grid grid-4 mb-3">
@@ -8698,153 +8729,1755 @@ const WeakBookView = {
 
 /* ===== js/views4.js ===== */
 /* ============================================================
-   段位系统
-   - RankView：个人段位卡 / 段位榜 / 升级规则
+   Rating 与 YM 值体系（取代旧段位）
+   - RankView：个人 Rating / YM 构成 / 名字颜色档位 / Rating 榜 / 变动流水
    ============================================================ */
 
-/* 段位徽章：大段位配色 + 小级（I/II/III） */
-const TierBadge = {
-  props: { tier: { type: Object, required: true }, size: { type: String, default: '' } },
-  template: `<span class="tier-badge" :class="['tier-' + tier.key, size === 'lg' ? 'tier-lg' : '']">
-    <span class="tier-name">{{ tier.name }}</span>
-    <span class="tier-level">{{ tier.level }}</span>
-  </span>`,
-};
-
 const RankView = {
-  components: { TierBadge },
   data() {
-    return { loading: true, me: null, board: null, rules: null, tab: 'board', err: '' };
-  },
-  computed: {
-    myPos() {
-      if (!this.me || !this.board) return null;
-      return this.board.items.find(x => x.user_id === this.me.user_id) || null;
-    },
+    return { loading: true, me: null, ym: null, board: null, rules: null, tab: 'rating', err: '' };
   },
   created() { this.load(); },
   methods: {
+    fmtTime,
     async load() {
       this.loading = true;
-      // 三个接口互不依赖，并发拿：段位榜是公开的，未登录也能看
       const jobs = [
-        Api.get('/rank/rules').then(d => { this.rules = d; }).catch(() => {}),
-        Api.get('/rank/leaderboard?limit=30').then(d => { this.board = d; }).catch(e => { this.err = e.message; }),
-        store.user ? Api.get('/rank/me').then(d => { this.me = d; }).catch(() => {}) : Promise.resolve(),
+        Api.get('/rating/rules').then(d => { this.rules = d; }).catch(() => {}),
+        Api.get('/rating/leaderboard?limit=30').then(d => { this.board = d; }).catch(e => { this.err = e.message; }),
       ];
+      if (store.user) {
+        jobs.push(Api.get('/rating/me').then(d => { this.me = d; }).catch(() => {}));
+        jobs.push(Api.get('/ym/me').then(d => { this.ym = d; }).catch(() => {}));
+      }
       await Promise.all(jobs);
       this.loading = false;
     },
-    tierOf(it) { return it.tier || { name: '青铜', level: 'III', key: 'bronze' }; },
-    ratingBar(it) {
-      const t = this.tierOf(it);
-      return (t.progress || 0) + '%';
-    },
+    colorCls(key) { return 'n-' + (key || 'gray'); },
   },
   template: `
     <div class="page-head">
       <div>
-        <h1>段位</h1>
-        <p class="text-2">段位分只看你 AC 过的题目难度——同一道题只算一次，刷水题不涨分。</p>
+        <h1>Rating & YM</h1>
+        <p class="text-2">Rating 由比赛等级分与真实练习共同推动，直接决定名字颜色；YM 值由多种成长因素综合而成。</p>
       </div>
-      <a href="#/training" class="btn btn-ghost btn-sm">去训练提升 →</a>
+      <a href="#/invest" class="btn btn-ghost btn-sm">去投资 →</a>
     </div>
 
     <div v-if="loading"><loading></loading></div>
     <template v-else>
       <div v-if="err" class="notice notice-warn">{{ err }}</div>
 
-      <!-- 我的段位 -->
-      <div v-if="me" class="rank-hero card">
-        <div class="rank-hero-left">
-          <tier-badge :tier="me.tier" size="lg"></tier-badge>
-          <div class="rank-rating">
-            <div class="num big">{{ me.rating }}</div>
-            <div class="text-3">段位分</div>
+      <!-- 我的 Rating + YM -->
+      <div v-if="me" class="grid grid-2 gap-3 mb-3">
+        <div class="card card-pad">
+          <div class="flex-between">
+            <div>
+              <div class="text-2 mb-1">我的 Rating</div>
+              <div class="num big" :class="colorCls(me.tier.color)">{{ me.rating }}</div>
+              <div class="mt-1">
+                <span class="chip" :class="colorCls(me.tier.color)">{{ me.tier.color_name }} · {{ me.tier.title }}</span>
+                <span class="text-3 ml-2">全站第 <b>{{ me.position }}</b> / {{ me.total }} 名</span>
+              </div>
+            </div>
+            <div style="font-size:46px;opacity:.25">🏅</div>
           </div>
         </div>
-        <div class="rank-hero-right">
-          <div class="flex-between mb-1">
-            <span class="text-2">
-              当前 <b>{{ me.tier.name }}{{ me.tier.level }}</b>
-              <template v-if="me.tier.next_name">· 距 {{ me.tier.next_name }} 还差 <b>{{ me.tier.to_next }}</b> 分</template>
-              <template v-else>· 已封顶</template>
-            </span>
-            <span class="text-3">全站第 <b>{{ me.position }}</b> / {{ me.total }} 名</span>
-          </div>
-          <div class="bar-track rank-bar"><div class="bar-fill" :style="{width: me.tier.progress + '%'}"></div></div>
-          <div class="rank-nums">
-            <span>已通过 <b>{{ me.solved }}</b> 题</span>
-            <span>段位分 <b>{{ me.rating }}</b></span>
-            <span>名次 <b>{{ me.position }}</b></span>
+        <div class="card card-pad">
+          <div class="flex-between">
+            <div>
+              <div class="text-2 mb-1">我的 YM 值</div>
+              <div class="num big" style="color:var(--brand)">{{ ym ? ym.total : 0 }}</div>
+              <div class="mt-1 text-3">可用余额 <b>{{ ym ? ym.cash : 0 }}</b> · 投资持仓 <b>{{ ym ? ym.holding : 0 }}</b></div>
+            </div>
+            <a href="#/invest" class="btn btn-sm">投资市场 →</a>
           </div>
         </div>
       </div>
       <div v-else-if="!store.user" class="card card-pad rank-login-hint">
-        <div style="font-size:34px;opacity:.35">🎖</div>
+        <div style="font-size:34px;opacity:.35">🏅</div>
         <div>
-          <h3 style="margin:0 0 4px">登录后查看你的段位</h3>
-          <p class="text-2" style="margin:0">AC 的每道题都会按难度折算段位分，青铜到王者共 7 个大段位。</p>
+          <h3 style="margin:0 0 4px">登录后查看你的 Rating 与 YM 值</h3>
+          <p class="text-2" style="margin:0">比赛等级分、真实 AC 练习、签到、成就、题解与投资都会影响你的成长。</p>
         </div>
         <button class="btn btn-primary" @click="$root.openAuth('login')">登录 / 注册</button>
       </div>
 
-      <!-- 得分明细 -->
-      <div v-if="me && me.breakdown" class="card card-pad mt-3">
-        <div class="card-head"><div class="card-title">段位分构成</div></div>
+      <!-- YM 构成 + Rating 变动 -->
+      <div v-if="ym" class="card card-pad mb-3">
+        <div class="card-head"><div class="card-title">YM 值构成（多因素）</div></div>
         <div class="rank-breakdown">
-          <div class="rank-bd-row" v-for="b in me.breakdown" :key="b.difficulty">
-            <span class="rank-bd-name">{{ b.difficulty }}</span>
-            <span class="text-3">×{{ b.weight }} 分/题</span>
-            <div class="bar-track"><div class="bar-fill" :style="{width: (me.rating ? Math.max(2, Math.round(b.score / me.rating * 100)) : 0) + '%'}"></div></div>
-            <span class="text-2" style="text-align:right">{{ b.solved }} 题 · {{ b.score }}</span>
+          <div class="rank-bd-row" v-for="f in ym.factors" :key="f.key">
+            <span class="rank-bd-name">{{ f.name }}</span>
+            <span class="text-3">{{ f.detail }}</span>
+            <div class="bar-track"><div class="bar-fill" :style="{width: (ym.total ? Math.max(2, Math.round(f.value / ym.total * 100)) : 0) + '%'}"></div></div>
+            <span class="text-2" style="text-align:right">+{{ f.value }}</span>
           </div>
         </div>
       </div>
 
-      <!-- 段位榜 -->
-      <div class="card card-pad mt-3">
-        <div class="card-head">
-          <div class="card-title">段位榜</div>
-          <span v-if="board && board.total < 5" class="text-3">
-            目前 {{ board.total }} 人上榜 · 做一道题就能登榜
-          </span>
-          <span v-else-if="board" class="text-3">{{ board.total }} 人上榜 · 每 2 分钟刷新</span>
+      <div v-if="me && me.history && me.history.length" class="card card-pad mb-3">
+        <div class="card-head"><div class="card-title">Rating 变动记录</div></div>
+        <div class="jg-list">
+          <div v-for="h in me.history.slice(0, 12)" :key="h.id" class="jg-row">
+            <span class="chip" :class="h.delta >= 0 ? 'tg-green' : 'tg-red'">{{ h.delta >= 0 ? '+' : '' }}{{ h.delta }}</span>
+            <div class="jg-main">
+              <div class="jg-line">{{ h.reason || 'Rating 调整' }} <span class="text-3">→ {{ h.new_rating }}</span></div>
+              <div class="jg-meta">{{ fmtTime(h.created_at) }}</div>
+            </div>
+          </div>
         </div>
-        <div v-if="!board || !board.items.length" class="empty">还没有人产生段位分，去做一道题吧</div>
+      </div>
+
+      <!-- 名字颜色档位与榜单 -->
+      <div class="card card-pad mb-3">
+        <div class="card-head"><div class="card-title">Rating 与名字颜色</div></div>
+        <div class="rank-tier-scale">
+          <div v-for="t in (rules ? rules.tiers : [])" :key="t.floor" class="rank-scale-item">
+            <span class="tg-dot" :class="colorCls(t.color)"></span>
+            <span :class="colorCls(t.color)" style="font-weight:700">{{ t.color_name }} · {{ t.title }}</span>
+            <span class="text-3">Rating ≥ {{ t.floor }}</span>
+          </div>
+        </div>
+        <p class="text-2 mt-2">{{ rules ? rules.note : '' }}</p>
+      </div>
+
+      <div class="card card-pad">
+        <div class="card-head">
+          <div class="card-title">Rating 排行榜</div>
+          <span class="text-3">{{ board ? board.total : 0 }} 人上榜</span>
+        </div>
+        <div v-if="!board || !board.items.length" class="empty">还没有人上榜，去做题或参加比赛吧</div>
         <div v-else class="rank-list">
           <a v-for="it in board.items" :key="it.user_id" :href="'#/user/' + it.user_id"
              class="rank-row" :class="{ me: me && it.user_id === me.user_id }">
             <span class="rank-pos" :class="'pos-' + (it.position <= 3 ? it.position : 'n')">{{ it.position }}</span>
             <avatar :name="it.nickname || it.username" size="sm" :src="it.avatar"></avatar>
-            <span class="rank-name">{{ it.nickname || it.username }}</span>
-            <tier-badge :tier="tierOf(it)"></tier-badge>
-            <span class="rank-solved text-3">{{ it.solved }} 题</span>
+            <span class="rank-name" :class="colorCls(it.color)">{{ it.nickname || it.username }}</span>
+            <span class="chip" :class="colorCls(it.tier.color)">{{ it.tier.title }}</span>
+            <span class="rank-solved text-3">YM {{ it.ym }}</span>
             <span class="rank-score num">{{ it.rating }}</span>
           </a>
         </div>
       </div>
+    </template>`,
+};
 
-      <!-- 规则 -->
-      <div class="card card-pad mt-3">
-        <div class="card-head"><div class="card-title">段位规则</div></div>
-        <div class="rank-rules">
-          <div class="rank-tier-scale">
-            <div v-for="t in (rules ? rules.tiers : [])" :key="t.key" class="rank-scale-item">
-              <span class="tier-dot" :class="'tier-' + t.key"></span>
-              <span>{{ t.name }}</span>
-              <span class="text-3">{{ t.floor }}+</span>
+/* ============================================================
+   陶片放逐（JudgementView）：管理操作公示栏
+   —— 所有记录混排，只展示最近 50 条，公开只读、不分类、不分页。
+   ============================================================ */
+const JudgementView = {
+  data() { return { items: [], loading: true }; },
+  async created() { await this.load(); },
+  methods: {
+    fmtTime,
+    async load() {
+      this.loading = true;
+      try {
+        const d = await Api.get('/judgement');
+        this.items = d.items || [];
+      } catch (e) { toast(e.message, 'err'); }
+      this.loading = false;
+    },
+  },
+  template: `
+  <div>
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">陶片放逐</h1>
+        <p class="page-sub">最近 50 条管理记录</p>
+      </div>
+    </div>
+    <div class="card">
+      <div v-if="loading" class="empty">加载中…</div>
+      <div v-else-if="!items.length" class="empty">暂无记录</div>
+      <div v-else class="jg-list">
+        <div v-for="r in items" :key="r.id" class="jg-row">
+          <div class="jg-main">
+            <div class="jg-line">
+              <a :href="r.target_id ? '#/user/' + r.target_id : '#'" class="jg-target">{{ r.target_name || '—' }}</a>
+              <span class="jg-action">{{ r.action }}</span>
+            </div>
+            <div class="jg-detail" v-if="r.detail">{{ r.detail }}</div>
+            <div class="jg-meta">
+              <span>{{ r.actor_name || '系统' }}</span>
+              <span>·</span>
+              <span>{{ fmtTime(r.created_at) }}</span>
             </div>
           </div>
-          <div class="rank-weight-list">
-            <span v-for="w in (rules ? rules.weights : [])" :key="w.difficulty" class="chip">
-              {{ w.difficulty }} <b>+{{ w.weight }}</b>
-            </span>
-          </div>
-          <p class="text-2" style="margin:10px 0 0">{{ rules ? rules.note : '' }}</p>
         </div>
       </div>
-    </template>`,
+    </div>
+  </div>`,
+};
+
+/* ===== js/views5.js ===== */
+/* ============================================================
+   洛谷式社区扩展：自定义标签广场、管理组名单、偏好设置、签到与成就、
+   题目标签提名/投票面板
+   ============================================================ */
+
+const TG_COLORS = {
+  blue: '蓝', green: '绿', orange: '橙', red: '红',
+  purple: '紫', cyan: '青', gold: '金', gray: '灰',
+};
+const TG_CATEGORIES = ['算法', '数据结构', '数学', '图论', '字符串', '搜索', '题型', '其他'];
+
+const TagPill = {
+  props: { name: String, color: { type: String, default: 'blue' }, count: [Number, String], active: Boolean },
+  template: `<span class="tg-pill" :class="['tg-' + (color || 'blue'), active ? 'on' : '']">
+    <i class="tg-dot"></i>{{ name }}<em v-if="count !== undefined && count !== null">{{ count }}</em>
+  </span>`,
+};
+
+/* ------------------------------------------------------------ 标签广场 */
+const TagsView = {
+  components: { TagPill, Pager },
+  data() {
+    return {
+      loading: true, items: [], total: 0, page: 1, pages: 1,
+      q: '', category: '', sort: 'hot', tab: 'all', showCreate: false,
+      categories: TG_CATEGORIES.slice(), colors: Object.keys(TG_COLORS),
+      tgColors: TG_COLORS,
+      canManage: false, creating: false,
+      form: { name: '', category: '算法', color: 'blue', intro: '', aliases: '' },
+      pendingTags: [], pendingLinks: [],
+    };
+  },
+  created() { this.load(); },
+  methods: {
+    async load() {
+      this.loading = true;
+      const p = new URLSearchParams({ page: this.page, sort: this.sort });
+      if (this.q) p.set('q', this.q);
+      if (this.category) p.set('category', this.category);
+      if (this.tab === 'followed') p.set('followed', '1');
+      if (this.tab === 'manage') p.set('status', 'pending');
+      try {
+        const d = await Api.get('/tags?' + p.toString());
+        this.items = d.items || [];
+        this.total = d.total || 0;
+        this.page = d.page || 1;
+        this.pages = d.pages || 1;
+        this.canManage = !!d.can_manage;
+        if (d.categories) this.categories = d.categories;
+        if (this.tab === 'manage') await this.loadAdmin();
+      } catch (e) { toast(e.message, 'err'); }
+      this.loading = false;
+    },
+    async loadAdmin() {
+      try {
+        const d = await Api.get('/admin/tags');
+        this.pendingTags = d.pending_tags || [];
+        this.pendingLinks = d.pending_links || [];
+      } catch (e) { /* 没权限时接口会 403，不打断普通浏览 */ }
+    },
+    setTab(t) { this.tab = t; this.page = 1; this.load(); },
+    onSearch() { clearTimeout(this._t); this._t = setTimeout(() => { this.page = 1; this.load(); }, 280); },
+    go(p) { this.page = p; this.load(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
+    async toggleFollow(t) {
+      if (!store.user) return window.dispatchEvent(new CustomEvent('oj-login'));
+      try {
+        if (t.followed) {
+          await Api.del('/tags/' + t.id + '/follow');
+          t.followed = false; t.follow_count = Math.max(0, (t.follow_count || 0) - 1);
+        } else {
+          await Api.post('/tags/' + t.id + '/follow');
+          t.followed = true; t.follow_count = (t.follow_count || 0) + 1;
+        }
+        if (this.tab === 'followed') this.load();
+      } catch (e) { toast(e.message, 'err'); }
+    },
+    async createTag() {
+      if (!store.user) return window.dispatchEvent(new CustomEvent('oj-login'));
+      if (!this.form.name.trim()) return toast('请填写标签名称', 'err');
+      this.creating = true;
+      try {
+        const d = await Api.post('/tags', this.form);
+        toast('自定义标签「' + d.tag.name + '」已创建', 'ok');
+        this.form = { name: '', category: '算法', color: 'blue', intro: '', aliases: '' };
+        this.tab = 'all'; this.page = 1;
+        await this.load();
+      } catch (e) { toast(e.message, 'err'); }
+      this.creating = false;
+    },
+    async reviewTag(tid, action) {
+      try {
+        await Api.post('/tags/' + tid + '/review', { action });
+        toast(action === 'approve' ? '已通过' : '已驳回', 'ok');
+        this.load();
+      } catch (e) { toast(e.message, 'err'); }
+    },
+    async reviewLink(pid, tid, action) {
+      try {
+        await Api.post('/problems/' + pid + '/tags/' + tid + '/review', { action });
+        toast(action === 'approve' ? '已通过题目标签' : '已驳回提名', 'ok');
+        this.loadAdmin();
+      } catch (e) { toast(e.message, 'err'); }
+    },
+  },
+  template: `
+  <div>
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">标签广场</h1>
+        <p class="page-sub">全部标签均可自定义创建 · 给题目提名标签、投票或关注，打造属于自己的刷题路线</p>
+      </div>
+      <div class="flex gap-2" v-if="store.user">
+        <button class="btn btn-primary" @click="showCreate = !showCreate">＋ 新建标签</button>
+      </div>
+    </div>
+
+    <!-- 新建自定义标签：默认折叠，点开才填写 -->
+    <details class="card tg-intro" :open="showCreate" v-if="store.user">
+      <summary class="tg-summary">自定义一个新标签 <span class="text-3">（点开填写）</span></summary>
+      <div class="tg-create">
+        <div class="flex gap-2 wrap">
+          <input class="input" style="flex:1;min-width:180px" v-model="form.name"
+                 maxlength="16" placeholder="标签名，如：单调栈、博弈论、我的弱项">
+          <select class="input" style="width:auto" v-model="form.category">
+            <option v-for="c in categories" :key="c" :value="c">{{ c }}</option>
+          </select>
+          <select class="input" style="width:auto" v-model="form.color">
+            <option v-for="(label, k) in tgColors" :key="k" :value="k">{{ label }}色</option>
+          </select>
+        </div>
+        <div class="flex gap-2 mt-2 wrap">
+          <input class="input" style="flex:2;min-width:220px" v-model="form.intro" maxlength="160"
+                 placeholder="一句话介绍这个标签（选填）">
+          <input class="input" style="flex:1;min-width:140px" v-model="form.aliases" maxlength="120"
+                 placeholder="别名，逗号分隔（选填）">
+          <button class="btn btn-primary" :disabled="creating" @click="createTag">
+            {{ creating ? '创建中…' : '创建标签' }}</button>
+        </div>
+        <p class="text-xs text-3 mt-2" style="margin-bottom:0">
+          标签建好后即可在任意题目页点「+ 标签」提名；违规标签由管理员编辑或删除并公示在陶片放逐。
+        </p>
+      </div>
+    </details>
+
+    <div class="card tg-toolbar">
+      <div class="tg-tabs">
+        <button class="tg-tab" :class="{ on: tab === 'all' }" @click="setTab('all')">全部标签</button>
+        <button class="tg-tab" v-if="store.user" :class="{ on: tab === 'followed' }"
+                @click="setTab('followed')">我的关注</button>
+        <button class="tg-tab" v-if="canManage" :class="{ on: tab === 'manage' }"
+                @click="setTab('manage')">标签管理</button>
+      </div>
+      <div class="flex gap-2 wrap">
+        <input class="input tg-search" v-model="q" @input="onSearch" placeholder="搜索标签名或简介…">
+        <select class="input" style="width:auto" v-model="sort" @change="page=1;load()">
+          <option value="hot">按题目数</option>
+          <option value="follow">按关注数</option>
+          <option value="new">最新创建</option>
+          <option value="name">按名称</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="card tg-cats">
+      <span class="text-xs text-3" style="font-weight:650">分类</span>
+      <span class="chip" :class="{ active: !category }" @click="category='';page=1;load()">全部</span>
+      <span v-for="c in categories" :key="c" class="chip" :class="{ active: category === c }"
+            @click="category=c;page=1;load()">{{ c }}</span>
+    </div>
+
+    <!-- 标签管理台：待审标签与待审提名 -->
+    <template v-if="tab === 'manage'">
+      <div class="card card-pad mb-3">
+        <div class="card-title mb-2">待审标签 <span class="text-3">（{{ pendingTags.length }}）</span></div>
+        <div v-if="!pendingTags.length" class="empty">没有待审标签</div>
+        <div v-else class="tg-manage-row" v-for="t in pendingTags" :key="t.id">
+          <tag-pill :name="t.name" :color="t.color"></tag-pill>
+          <span class="text-3 text-xs">{{ t.category }} · 由 {{ t.created_by_name || '成员' }} 创建</span>
+          <span style="margin-left:auto" class="flex gap-2">
+            <button class="btn btn-sm btn-primary" @click="reviewTag(t.id,'approve')">通过</button>
+            <button class="btn btn-sm" @click="reviewTag(t.id,'reject')">驳回</button>
+          </span>
+        </div>
+      </div>
+      <div class="card card-pad">
+        <div class="card-title mb-2">待审题目标签 <span class="text-3">（{{ pendingLinks.length }}）</span></div>
+        <div v-if="!pendingLinks.length" class="empty">没有待审的题目标签提名</div>
+        <div v-else class="tg-manage-row" v-for="l in pendingLinks" :key="l.problem_id + '-' + l.tag_id">
+          <a :href="'#/problem/' + l.problem_id" class="link">{{ l.problem_code }} {{ l.problem_title }}</a>
+          <tag-pill :name="l.tag_name" :color="l.color"></tag-pill>
+          <span class="text-3 text-xs">{{ l.proposer_name || '成员' }} 提名 · {{ l.votes }} 票</span>
+          <span style="margin-left:auto" class="flex gap-2">
+            <button class="btn btn-sm btn-primary" @click="reviewLink(l.problem_id,l.tag_id,'approve')">通过</button>
+            <button class="btn btn-sm" @click="reviewLink(l.problem_id,l.tag_id,'reject')">驳回</button>
+          </span>
+        </div>
+      </div>
+    </template>
+
+    <div v-else class="card">
+      <div class="card-head">
+        <div class="card-title">标签列表 <span class="text-3" style="font-size:12px;font-weight:500">共 {{ total }} 个</span></div>
+      </div>
+      <div v-if="loading" class="empty">加载中…</div>
+      <div v-else-if="!items.length" class="empty">
+        {{ tab === 'followed' ? '还没有关注任何标签，去「全部标签」挑几个吧' : '没有符合条件的标签' }}
+      </div>
+      <div v-else class="tg-grid">
+        <div v-for="t in items" :key="t.id" class="tg-card">
+          <div class="tg-card-top">
+            <a :href="'#/tag/' + t.id" class="tg-card-name">
+              <tag-pill :name="t.name" :color="t.color"></tag-pill>
+            </a>
+            <button class="tg-follow" :class="{ on: t.followed }" :title="t.followed ? '取消关注' : '关注标签'"
+                    @click="toggleFollow(t)">{{ t.followed ? '★ 已关注' : '☆ 关注' }}</button>
+          </div>
+          <div class="tg-card-intro">{{ t.intro || '还没有简介，点进标签页看看相关题目吧' }}</div>
+          <div class="tg-card-meta">
+            <span class="chip">{{ t.category }}</span>
+            <span class="text-3 text-xs">{{ t.problem_count || 0 }} 题 · {{ t.follow_count || 0 }} 人关注</span>
+          </div>
+        </div>
+      </div>
+      <pager :page="page" :pages="pages" :total="total" :size="30" @go="go"></pager>
+    </div>
+  </div>`,
+};
+
+/* ------------------------------------------------------------ 标签详情 */
+const TagDetailView = {
+  components: { TagPill, DiffTag, Pager },
+  props: { id: [String, Number] },
+  data() { return { loading: true, tag: null, items: [], total: 0, page: 1, pages: 1, related: [] }; },
+  created() { this.load(); },
+  methods: {
+    async load() {
+      this.loading = true;
+      try {
+        const d = await Api.get('/tag/' + this.id + '?page=' + this.page);
+        this.tag = d.tag; this.items = d.items || [];
+        this.total = d.total || 0; this.pages = d.pages || 1; this.related = d.related || [];
+      } catch (e) { toast(e.message, 'err'); }
+      this.loading = false;
+    },
+    async toggleFollow() {
+      if (!store.user) return window.dispatchEvent(new CustomEvent('oj-login'));
+      try {
+        if (this.tag.followed) await Api.del('/tags/' + this.tag.id + '/follow');
+        else await Api.post('/tags/' + this.tag.id + '/follow');
+        this.tag.followed = !this.tag.followed;
+        this.tag.follow_count = Math.max(0, (this.tag.follow_count || 0) + (this.tag.followed ? 1 : -1));
+      } catch (e) { toast(e.message, 'err'); }
+    },
+    go(p) { this.page = p; this.load(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
+  },
+  template: `
+  <div v-if="loading"><loading></loading></div>
+  <div v-else-if="tag">
+    <div class="page-head">
+      <div>
+        <a href="#/tags" class="text-xs text-3 link">← 返回标签广场</a>
+        <div class="flex items-center gap-2 mt-1">
+          <tag-pill :name="tag.name" :color="tag.color"></tag-pill>
+          <span class="chip">{{ tag.category }}</span>
+        </div>
+        <p class="page-sub">{{ tag.intro || '这个标签下收纳了相关题目' }}</p>
+      </div>
+      <button class="btn" :class="tag.followed ? 'btn-primary' : ''" @click="toggleFollow">
+        {{ tag.followed ? '★ 已关注' : '☆ 关注标签' }}</button>
+    </div>
+    <div class="grid gap-3 mb-3" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+      <div class="card card-pad center"><div class="num big">{{ tag.problem_count || 0 }}</div><div class="text-xs text-3">相关题目</div></div>
+      <div class="card card-pad center"><div class="num big">{{ tag.follow_count || 0 }}</div><div class="text-xs text-3">关注人数</div></div>
+      <div class="card card-pad center"><div class="num big">{{ tag.created_by_name || '系统' }}</div><div class="text-xs text-3">创建者</div></div>
+    </div>
+    <div v-if="related.length" class="card card-pad mb-3">
+      <div class="card-title mb-2">相关标签</div>
+      <div class="flex gap-2 wrap">
+        <a v-for="r in related" :key="r.id" :href="'#/tag/' + r.id">
+          <tag-pill :name="r.name" :color="r.color" :count="r.c"></tag-pill>
+        </a>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><div class="card-title">标签下的题目 <span class="text-3" style="font-size:12px">共 {{ total }} 道</span></div></div>
+      <div v-if="!items.length" class="empty">还没有题目带这个标签，去题目页提名一道吧</div>
+      <div v-else class="table-wrap">
+        <table class="tbl">
+          <thead><tr><th>编号</th><th>题目</th><th>难度</th><th>标签</th><th class="right">通过率</th></tr></thead>
+          <tbody>
+            <tr v-for="p in items" :key="p.id">
+              <td class="mono text-3">{{ p.code }}</td>
+              <td><a :href="'#/problem/' + p.id" style="font-weight:600">{{ p.title }}</a>
+                <span v-if="p.solved" style="color:var(--ok);margin-left:6px">✓</span></td>
+              <td><diff-tag :difficulty="p.difficulty"></diff-tag></td>
+              <td><span v-for="t in p.tags.slice(0,4)" :key="t" class="tag" style="margin-right:4px">{{ t }}</span></td>
+              <td class="right num">{{ p.pass_rate }}%</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <pager :page="page" :pages="pages" :total="total" :size="20" @go="go"></pager>
+    </div>
+  </div>
+  <div v-else class="card"><div class="empty">标签不存在</div></div>`,
+};
+
+/* ------------------------------------------------------------ 管理组名单 */
+const StaffView = {
+  data() { return { loading: true, groups: [], total: 0, permissionGroups: [] }; },
+  async created() {
+    try {
+      const d = await Api.get('/staff');
+      this.groups = d.groups || [];
+      this.total = d.total || 0;
+      this.permissionGroups = d.permission_groups || [];
+    } catch (e) { toast(e.message, 'err'); }
+    this.loading = false;
+  },
+  template: `
+  <div>
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">管理组名单</h1>
+        <p class="page-sub">公开透明的岗位分工 · 所有权限变更同步公示在陶片放逐，接受社区监督</p>
+      </div>
+      <div class="flex gap-2">
+        <a href="#/judgement" class="btn">陶片放逐</a>
+        <a href="#/tickets" class="btn btn-primary">申请加入 / 反馈</a>
+      </div>
+    </div>
+
+    <details class="card st-intro">
+      <summary class="tg-summary">关于管理组与权限分工 <span class="text-3">（点开查看）</span></summary>
+      <div class="jg-intro-body">
+        <p>管理组按职责分为站长、大管理、题目 / 比赛 / 题解 / 用户管理员与版主。每个岗位只拥有完成本职所需的权限点，
+        遵循「最小权限」原则：例如题目管理员管题库，碰不到成员资料与比赛；版主管社区内容，改不了题面。</p>
+        <p>名单由系统根据当前成员角色实时生成，<b>不是静态快照</b>。任何任命、解职、封禁与权限调整都会留痕在
+        <a href="#/judgement" class="link">陶片放逐</a>。有意参与社区建设可在工单中提交申请。</p>
+      </div>
+    </details>
+
+    <div v-if="loading" class="empty">加载中…</div>
+    <div v-else>
+      <div class="card card-pad mb-3 flex items-center gap-3">
+        <span class="st-total num">{{ total }}</span>
+        <div><div style="font-weight:700">位管理组成员在岗</div>
+          <div class="text-xs text-3">按岗位职责分组，点击「查看权限」可展开该岗位的完整权限点</div></div>
+      </div>
+      <div v-for="g in groups" :key="g.key" class="card card-pad mb-3 st-group">
+        <div class="st-group-head">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="role-tag" :class="'rt-' + g.key">{{ g.name }}</span>
+              <span class="text-xs text-3">等级 {{ g.level }}</span>
+            </div>
+            <p class="st-desc">{{ g.desc }}</p>
+          </div>
+          <details class="st-perms">
+            <summary>查看权限（{{ g.perms.length }}）</summary>
+            <div class="st-perms-list">
+              <span v-for="p in g.perms" :key="p.key" class="chip">{{ p.name }}</span>
+            </div>
+          </details>
+        </div>
+        <div v-if="!g.members.length" class="empty st-empty">暂未任命</div>
+        <div v-else class="st-members">
+          <a v-for="m in g.members" :key="m.id" :href="'#/user/' + m.id" class="st-member">
+            <avatar :name="m.nickname || m.username" size="sm" :src="m.avatar"></avatar>
+            <div style="min-width:0">
+              <div class="st-mname" :class="nameClass(m.role)">{{ m.nickname || m.username }}</div>
+              <div class="text-xs text-3">@{{ m.username }} · Rating {{ m.rating }}</div>
+            </div>
+            <span v-if="m.tag" class="tag">{{ m.tag }}</span>
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>`,
+};
+
+/* ------------------------------------------------------------ 偏好设置 */
+const PREF_DEFAULTS = {
+  theme: 'light', font_size: 14, rail_open: false, page_size: 50,
+  default_sort: 'code', default_lang: 'cpp', editor_font_size: 14, editor_tab: 4,
+  editor_wrap: false, show_case_detail: true, auto_next: false,
+  collapse_problem: false, collapse_solutions: true,
+  notify_ticket: true, notify_reply: true, notify_mention: true,
+  notify_system: true, notify_pm: true,
+  show_email: false, public_submissions: true, allow_pm: true, show_checkin: true,
+  signature: '', self_tags: [],
+};
+
+const PreferencesView = {
+  data() {
+    return {
+      tab: 'ui',
+      form: Object.assign({}, PREF_DEFAULTS,
+        (store.user && store.user.preferences) ? store.user.preferences : {}),
+      saving: false, tagText: '', tagColor: 'blue',
+      tabs: [
+        { key: 'ui', label: '界面显示' }, { key: 'editor', label: '代码编辑器' },
+        { key: 'solve', label: '做题习惯' }, { key: 'community', label: '消息通知' },
+        { key: 'privacy', label: '隐私设置' }, { key: 'tags', label: '个性标签' },
+      ],
+      palette: [['gold', '金'], ['purple', '紫'], ['cyan', '青'], ['red', '红'],
+        ['orange', '橙'], ['green', '绿'], ['blue', '蓝'], ['gray', '灰'], ['brown', '棕']],
+    };
+  },
+  created() {
+    if (store.user && store.user.preferences) {
+      this.form = Object.assign({}, PREF_DEFAULTS, store.user.preferences);
+    }
+    // 个性标签色板从服务端拉，避免前后端颜色键不一致
+    Api.get('/user-tags').then(d => { if (d.palette && d.palette.length) this.palette = d.palette.map(p => [p.key, p.label]); }).catch(() => {});
+  },
+  watch: {
+    'form.theme'(v) { this.$root.applyTheme(v === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : v); },
+    'form.rail_open'(v) { this.$root.railOpen = !!v; },
+    'form.font_size'(v) { document.documentElement.style.setProperty('--prefs-font', v + 'px'); },
+    'form.editor_font_size'(v) { document.documentElement.style.setProperty('--prefs-code-font', v + 'px'); },
+    'form.editor_tab'(v) { document.documentElement.style.setProperty('--prefs-tab', v + 'ch'); },
+    'form.editor_wrap'(v) { document.documentElement.style.setProperty('--prefs-wrap', v ? 'pre-wrap' : 'pre'); },
+  },
+  methods: {
+    applyLive() {
+      const p = this.form;
+      const t = p.theme === 'system'
+        ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : p.theme;
+      this.$root.applyTheme(t);
+      this.$root.railOpen = !!p.rail_open;
+      document.documentElement.style.setProperty('--prefs-font', p.font_size + 'px');
+      document.documentElement.style.setProperty('--prefs-code-font', p.editor_font_size + 'px');
+      document.documentElement.style.setProperty('--prefs-tab', p.editor_tab + 'ch');
+      document.documentElement.style.setProperty('--prefs-wrap', p.editor_wrap ? 'pre-wrap' : 'pre');
+      LS.set('oj_lang', p.default_lang);
+    },
+    async save() {
+      if (!store.user) return window.dispatchEvent(new CustomEvent('oj-login'));
+      this.saving = true;
+      try {
+        const d = await Api.put('/preferences', this.form);
+        this.form = Object.assign({}, PREF_DEFAULTS, d.preferences);
+        store.user.preferences = d.preferences;
+        store.user.tags = store.user.tags || [];
+        this.applyLive();
+        toast('偏好设置已保存', 'ok');
+      } catch (e) { toast(e.message, 'err'); }
+      this.saving = false;
+    },
+    async reset() {
+      if (!confirm('恢复全部默认设置？')) return;
+      this.form = Object.assign({}, PREF_DEFAULTS);
+      await this.save();
+    },
+    addSelfTag() {
+      const t = this.tagText.trim();
+      if (!t) return toast('请输入标签文字', 'err');
+      if (this.form.self_tags.length >= 5) return toast('个性标签最多 5 个', 'err');
+      if (this.form.self_tags.some(x => x.t === t)) return toast('已有同名标签', 'err');
+      this.form.self_tags.push({ t: t.slice(0, 12), c: this.tagColor });
+      this.tagText = '';
+    },
+    removeSelfTag(i) { this.form.self_tags.splice(i, 1); },
+  },
+  template: `
+  <div style="max-width:880px">
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">偏好设置</h1>
+        <p class="page-sub">像洛谷一样按自己的习惯定制界面、编辑器、做题与隐私；设置保存在账号中，换设备也生效</p>
+      </div>
+    </div>
+    <div v-if="!store.user" class="card"><div class="empty">请先登录后再设置偏好</div></div>
+    <template v-else>
+      <div class="pf-layout">
+        <aside class="pf-nav card">
+          <button v-for="t in tabs" :key="t.key" class="pf-nav-item"
+                  :class="{ on: tab === t.key }" @click="tab = t.key">{{ t.label }}</button>
+        </aside>
+        <div class="card card-pad pf-body">
+          <!-- 界面 -->
+          <template v-if="tab === 'ui'">
+            <div class="card-title mb-3">界面显示</div>
+            <div class="pf-row"><div><b>主题外观</b><div class="hint-text">亮色 / 暗色 / 跟随系统，切换即时预览</div></div>
+              <select class="input" style="width:auto" v-model="form.theme">
+                <option value="light">亮色</option><option value="dark">暗色</option><option value="system">跟随系统</option>
+              </select></div>
+            <div class="pf-row"><div><b>正文字号</b><div class="hint-text">调整题面与讨论内容的阅读字号</div></div>
+              <div class="flex items-center gap-2"><input type="range" min="12" max="18" v-model.number="form.font_size">
+                <span class="mono" style="min-width:42px;text-align:right">{{ form.font_size }}px</span></div></div>
+            <div class="pf-row"><div><b>默认展开左侧导航</b><div class="hint-text">关闭时侧栏收成 60px 图标条，点箭头展开</div></div>
+              <input type="checkbox" v-model="form.rail_open"></div>
+            <div class="pf-row"><div><b>题库每页条数</b><div class="hint-text">列表页一次显示多少道题</div></div>
+              <select class="input" style="width:auto" v-model.number="form.page_size">
+                <option :value="20">20</option><option :value="30">30</option>
+                <option :value="50">50</option><option :value="100">100</option>
+              </select></div>
+            <div class="pf-row"><div><b>题库默认排序</b><div class="hint-text">打开题库时的排序方式</div></div>
+              <select class="input" style="width:auto" v-model="form.default_sort">
+                <option value="code">按题号</option><option value="difficulty">按难度</option>
+                <option value="pass_rate">按通过率</option><option value="submissions">按提交数</option>
+              </select></div>
+          </template>
+
+          <!-- 编辑器 -->
+          <template v-if="tab === 'editor'">
+            <div class="card-title mb-3">代码编辑器</div>
+            <div class="pf-row"><div><b>默认提交语言</b><div class="hint-text">打开题目页时预选的语言</div></div>
+              <select class="input" style="width:auto" v-model="form.default_lang">
+                <option value="cpp">C++</option><option value="c">C</option>
+                <option value="python3">Python 3</option><option value="javascript">JavaScript</option>
+              </select></div>
+            <div class="pf-row"><div><b>代码字号</b><div class="hint-text">影响所有代码输入框与提交详情</div></div>
+              <div class="flex items-center gap-2"><input type="range" min="12" max="20" v-model.number="form.editor_font_size">
+                <span class="mono" style="min-width:42px;text-align:right">{{ form.editor_font_size }}px</span></div></div>
+            <div class="pf-row"><div><b>Tab 缩进宽度</b><div class="hint-text">按 Tab 时的缩进空格数</div></div>
+              <select class="input" style="width:auto" v-model.number="form.editor_tab">
+                <option :value="2">2 空格</option><option :value="4">4 空格</option><option :value="8">8 空格</option>
+              </select></div>
+            <div class="pf-row"><div><b>长行自动换行</b><div class="hint-text">关闭时可横向滚动查看长代码</div></div>
+              <input type="checkbox" v-model="form.editor_wrap"></div>
+          </template>
+
+          <!-- 做题 -->
+          <template v-if="tab === 'solve'">
+            <div class="card-title mb-3">做题习惯</div>
+            <div class="pf-row"><div><b>评测后默认展开测试点详情</b><div class="hint-text">逐点显示耗时、内存与结果</div></div>
+              <input type="checkbox" v-model="form.show_case_detail"></div>
+            <div class="pf-row"><div><b>AC 后提示下一题</b><div class="hint-text">通过后给出「随机下一题」快捷入口</div></div>
+              <input type="checkbox" v-model="form.auto_next"></div>
+            <div class="pf-row"><div><b>题面默认折叠</b><div class="hint-text">喜欢清爽界面时可先收起题目描述</div></div>
+              <input type="checkbox" v-model="form.collapse_problem"></div>
+            <div class="pf-row"><div><b>题解区默认折叠</b><div class="hint-text">避免做题时被剧透，点开再看</div></div>
+              <input type="checkbox" v-model="form.collapse_solutions"></div>
+          </template>
+
+          <!-- 通知 -->
+          <template v-if="tab === 'community'">
+            <div class="card-title mb-3">消息通知</div>
+            <div class="pf-row"><div><b>工单状态变更</b><div class="hint-text">投稿 / 反馈被处理时提醒</div></div>
+              <input type="checkbox" v-model="form.notify_ticket"></div>
+            <div class="pf-row"><div><b>帖子与题解回复</b><div class="hint-text">有人回复你的讨论或题解</div></div>
+              <input type="checkbox" v-model="form.notify_reply"></div>
+            <div class="pf-row"><div><b>讨论区 @ 提醒</b><div class="hint-text">别人在内容里提到你</div></div>
+              <input type="checkbox" v-model="form.notify_mention"></div>
+            <div class="pf-row"><div><b>系统公告与审核结果</b><div class="hint-text">包括成就解锁、标签审核等</div></div>
+              <input type="checkbox" v-model="form.notify_system"></div>
+            <div class="pf-row"><div><b>私信提醒</b><div class="hint-text">收到新私信时通知</div></div>
+              <input type="checkbox" v-model="form.notify_pm"></div>
+            <div class="pf-row"><div><b>论坛签名档</b><div class="hint-text">显示在讨论区发帖人信息下方</div></div>
+              <input class="input" style="width:260px" v-model="form.signature" maxlength="120" placeholder="一句话签名…"></div>
+          </template>
+
+          <!-- 隐私 -->
+          <template v-if="tab === 'privacy'">
+            <div class="card-title mb-3">隐私设置</div>
+            <div class="pf-row"><div><b>允许他人给我发私信</b><div class="hint-text">关闭后别人给你发私信会被服务端拒绝</div></div>
+              <input type="checkbox" v-model="form.allow_pm"></div>
+            <div class="pf-row"><div><b>在个人主页公开邮箱</b><div class="hint-text">关闭时只有本人与有权限的管理员可见</div></div>
+              <input type="checkbox" v-model="form.show_email"></div>
+            <div class="pf-row"><div><b>公开提交记录</b><div class="hint-text">关闭后他人无法从主页查看你的提交列表</div></div>
+              <input type="checkbox" v-model="form.public_submissions"></div>
+            <div class="pf-row"><div><b>个人主页显示签到日历</b><div class="hint-text">展示最近 30 天打卡情况</div></div>
+              <input type="checkbox" v-model="form.show_checkin"></div>
+          </template>
+
+          <!-- 个性标签 -->
+          <template v-if="tab === 'tags'">
+            <div class="card-title mb-1">自定义个性标签</div>
+            <p class="hint-text" style="margin-top:0">
+              最多 5 个，会显示在你的昵称旁，与管理员授予的官方头衔分开保存、互不覆盖。
+            </p>
+            <div class="flex gap-2 wrap items-center mb-3">
+              <input class="input" style="flex:1;min-width:150px" v-model="tagText" maxlength="12"
+                     @keyup.enter="addSelfTag" placeholder="如：算法爱好者、2026 级、坐标轴">
+              <select class="input" style="width:auto" v-model="tagColor">
+                <option v-for="p in palette" :key="p[0]" :value="p[0]">{{ p[1] }}</option>
+              </select>
+              <button class="btn btn-primary" @click="addSelfTag">添加</button>
+            </div>
+            <div class="flex gap-2 wrap">
+              <span v-for="(t, i) in form.self_tags" :key="i" class="tg-self" :class="'tg-' + (t.c || 'blue')">
+                {{ t.t }} <button @click="removeSelfTag(i)" title="移除">×</button>
+              </span>
+              <span v-if="!form.self_tags.length" class="text-3 text-sm">还没有设置个性标签</span>
+            </div>
+          </template>
+
+          <div class="pf-foot">
+            <button class="btn" @click="reset">恢复默认</button>
+            <button class="btn btn-primary" :disabled="saving" @click="save">
+              {{ saving ? '保存中…' : '保存设置' }}</button>
+          </div>
+        </div>
+      </div>
+    </template>
+  </div>`,
+};
+
+/* ------------------------------------------------------------ 签到与成就 */
+const AchievementsView = {
+  data() {
+    return { loading: true, items: [], checkin: null, unlockedCount: 0, total: 0,
+             isSelf: false, tab: 'all', busy: false };
+  },
+  async created() { await this.load(); },
+  methods: {
+    async load() {
+      this.loading = true;
+      try {
+        const q = store.user ? '' : '';
+        const d = await Api.get('/achievements' + q);
+        this.items = d.items || [];
+        this.checkin = d.checkin;
+        this.unlockedCount = d.unlocked_count || 0;
+        this.total = d.total || 0;
+        this.isSelf = !!d.is_self;
+      } catch (e) { toast(e.message, 'err'); }
+      this.loading = false;
+    },
+    async checkIn() {
+      if (!store.user) return window.dispatchEvent(new CustomEvent('oj-login'));
+      this.busy = true;
+      try {
+        const d = await Api.post('/checkin');
+        this.checkin = d;
+        toast(d.first_today ? '签到成功，继续加油！' : '今天已经签过到啦', 'ok');
+        await this.load();
+      } catch (e) { toast(e.message, 'err'); }
+      this.busy = false;
+    },
+    async refresh() {
+      try {
+        const d = await Api.post('/achievements/refresh');
+        toast(d.new.length ? '新解锁 ' + d.new.length + ' 个成就！' : '成就已是最新', 'ok');
+        await this.load();
+      } catch (e) { toast(e.message, 'err'); }
+    },
+    filtered() {
+      if (this.tab === 'done') return this.items.filter(x => x.unlocked);
+      if (this.tab === 'todo') return this.items.filter(x => !x.unlocked);
+      return this.items;
+    },
+  },
+  template: `
+  <div>
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">成就与签到</h1>
+        <p class="page-sub">记录刷题路上的每一个里程碑 · 每日签到，保持手感</p>
+      </div>
+      <button v-if="store.user" class="btn" @click="refresh">刷新成就</button>
+    </div>
+
+    <div v-if="loading" class="empty">加载中…</div>
+    <template v-else>
+      <div v-if="checkin" class="card card-pad mb-4">
+        <div class="flex items-center gap-4 wrap">
+          <div>
+            <div class="card-title mb-1">每日签到</div>
+            <div class="text-sm text-2">连续 <b>{{ checkin.streak }}</b> 天 · 累计 <b>{{ checkin.total }}</b> 天</div>
+          </div>
+          <button v-if="isSelf" class="btn btn-primary" :disabled="checkin.today_checked || busy"
+                  @click="checkIn">{{ checkin.today_checked ? '✓ 今日已签到' : (busy ? '签到中…' : '立即签到') }}</button>
+        </div>
+        <div class="ac-cal mt-3">
+          <div v-for="c in checkin.calendar" :key="c.day" class="ac-cell"
+               :class="{ on: c.checked, today: c.day === checkin.today }"
+               :title="c.day + (c.checked ? ' 已签到' : ' 未签到')"></div>
+        </div>
+        <div class="flex gap-2 text-xs text-3 mt-2">
+          <span>近 30 天</span><span style="margin-left:auto">深色 = 已签到</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">成就勋章
+            <span class="text-3" style="font-size:12px;font-weight:500">已解锁 {{ unlockedCount }} / {{ total }}</span></div>
+          <div class="flex gap-2">
+            <button class="tg-tab" :class="{ on: tab === 'all' }" @click="tab='all'">全部</button>
+            <button class="tg-tab" :class="{ on: tab === 'done' }" @click="tab='done'">已解锁</button>
+            <button class="tg-tab" :class="{ on: tab === 'todo' }" @click="tab='todo'">未解锁</button>
+          </div>
+        </div>
+        <div class="ac-grid">
+          <div v-for="a in filtered()" :key="a.key" class="ac-card" :class="{ locked: !a.unlocked }">
+            <div class="ac-icon">{{ a.icon }}</div>
+            <div class="ac-info">
+              <div class="flex items-center gap-2">
+                <b>{{ a.name }}</b><span class="chip" style="font-size:10px">{{ a.tier }}</span>
+              </div>
+              <div class="text-xs text-3 mt-1">{{ a.desc }}</div>
+              <div class="bar-track mt-2" style="height:5px"><div class="bar-fill" :style="{width: a.percent + '%'}"></div></div>
+              <div class="text-xs text-3 mt-1">{{ a.unlocked ? '✓ 已解锁' : (a.progress + ' / ' + a.target) }}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
+  </div>`,
+};
+
+/* ------------------------------------------------------------ 题目标签提名 / 投票面板 */
+const TagPanel = {
+  props: { problem: { type: Object, required: true } },
+  data() {
+    return {
+      state: { approved: [], pending: [], can_edit: false, can_vote: false },
+      catalog: [], q: '', name: '', category: '算法', color: 'blue', busy: false,
+      tgColors: TG_COLORS, tgCategories: TG_CATEGORIES,
+    };
+  },
+  created() { this.load(); },
+  methods: {
+    async load() {
+      try {
+        this.state = await Api.get('/problems/' + this.problem.id + '/tags');
+      } catch (e) { /* 题目不可见时静默 */ }
+      try {
+        const d = await Api.get('/tags?size=100');
+        this.catalog = d.items || [];
+      } catch (e) {}
+    },
+    suggestions() {
+      const q = this.q.trim();
+      const used = new Set(this.state.approved.map(x => x.name).concat(this.state.pending.map(x => x.name)));
+      return this.catalog.filter(t => !used.has(t.name) && (!q || t.name.includes(q) || (t.intro || '').includes(q))).slice(0, 8);
+    },
+    async nominate(t) {
+      if (!store.user) return window.dispatchEvent(new CustomEvent('oj-login'));
+      this.busy = true;
+      try {
+        const body = t && t.id
+          ? { tag_id: t.id }
+          : { name: (t && t.name) || this.name.trim(), category: this.category, color: this.color };
+        if (!body.name && !body.tag_id) { toast('请输入自定义标签名', 'err'); this.busy = false; return; }
+        this.state = await Api.post('/problems/' + this.problem.id + '/tags', body);
+        this.name = ''; this.q = '';
+        toast('标签已提名，2 票通过后自动生效', 'ok');
+      } catch (e) { toast(e.message, 'err'); }
+      this.busy = false;
+    },
+    async vote(tid, v) {
+      if (!store.user) return window.dispatchEvent(new CustomEvent('oj-login'));
+      try {
+        this.state = await Api.post('/problems/' + this.problem.id + '/tags/' + tid + '/vote', { vote: v });
+        toast(v > 0 ? '已投赞成票' : '已投反对票');
+      } catch (e) { toast(e.message, 'err'); }
+    },
+    async remove(tid) {
+      try {
+        this.state = await Api.del('/problems/' + this.problem.id + '/tags/' + tid);
+        toast('已移除标签');
+      } catch (e) { toast(e.message, 'err'); }
+    },
+    async review(tid, action) {
+      try {
+        this.state = await Api.post('/problems/' + this.problem.id + '/tags/' + tid + '/review', { action });
+        toast('已处理');
+      } catch (e) { toast(e.message, 'err'); }
+    },
+  },
+  template: `
+  <details class="tg-panel">
+    <summary class="tg-panel-sum">
+      <span>🏷 题目标签</span>
+      <span class="text-3">{{ state.approved.length }} 个</span>
+      <span class="tg-add">＋ 提名</span>
+    </summary>
+    <div class="tg-panel-body">
+      <div class="flex gap-1 wrap">
+        <span v-for="t in state.approved" :key="t.tag_id" class="tg-self" :class="'tg-' + t.color">
+          <a :href="'#/tag/' + t.tag_id">{{ t.name }}</a>
+          <button v-if="state.can_edit" @click="remove(t.tag_id)" title="移除标签">×</button>
+        </span>
+        <span v-if="!state.approved.length" class="text-xs text-3">暂无标签，来提名第一个吧</span>
+      </div>
+      <div v-if="state.pending.length" class="tg-pending mt-2">
+        <div class="text-xs text-3 mb-1">待投票生效的提名（2 票通过 / -2 票撤销）</div>
+        <div v-for="t in state.pending" :key="t.tag_id" class="tg-vote-row">
+          <span class="tg-pill" :class="'tg-' + t.color">{{ t.name }}</span>
+          <span class="text-xs text-3">{{ t.votes }} 票 · {{ t.proposer_name || '成员' }} 提名</span>
+          <span class="flex gap-1" style="margin-left:auto">
+            <template v-if="state.can_edit">
+              <button class="btn btn-sm btn-primary" @click="review(t.tag_id,'approve')">通过</button>
+              <button class="btn btn-sm" @click="review(t.tag_id,'reject')">驳回</button>
+            </template>
+            <template v-else-if="state.can_vote && t.my_vote !== 1">
+              <button class="btn btn-sm" :disabled="busy" @click="vote(t.tag_id,1)">＋ 赞成</button>
+            </template>
+            <button v-if="state.can_vote && t.my_vote !== -1" class="btn btn-sm" :disabled="busy"
+                    @click="vote(t.tag_id,-1)">－ 反对</button>
+          </span>
+        </div>
+      </div>
+      <div class="tg-nominate mt-2" v-if="store.user">
+        <input class="input" style="height:30px;font-size:12px" v-model="q" placeholder="搜索已有标签…">
+        <div class="flex gap-1 wrap mt-2">
+          <button v-for="t in suggestions()" :key="t.id" class="chip" :disabled="busy"
+                  @click="nominate(t)">＋ {{ t.name }}</button>
+          <span v-if="!suggestions().length" class="text-xs text-3">没有更多候选，可在下方自定义</span>
+        </div>
+        <div class="flex gap-1 mt-2">
+          <input class="input" style="height:30px;font-size:12px;flex:1" v-model="name" maxlength="16"
+                 @keyup.enter="nominate(null)" placeholder="自定义新标签名…">
+          <button class="btn btn-sm btn-primary" :disabled="busy" @click="nominate(null)">提名</button>
+        </div>
+        <div class="flex gap-1 mt-2">
+          <select class="input" style="height:28px;font-size:11px;width:auto" v-model="category">
+            <option v-for="c in tgCategories" :key="c" :value="c">{{ c }}</option>
+          </select>
+          <select class="input" style="height:28px;font-size:11px;width:auto" v-model="color">
+            <option v-for="(label, k) in tgColors" :key="k" :value="k">{{ label }}色</option>
+          </select>
+        </div>
+      </div>
+      <a href="#/tags" class="link text-xs mt-2" style="display:inline-block">去标签广场 →</a>
+    </div>
+  </details>`,
+};
+
+/* ===== js/views6.js ===== */
+/* ============================================================
+   v6：投资市场 / 全页题目编辑器 / 全页比赛编辑器 / 题目评定与 AI 审题
+   —— 模仿洛谷的宽屏编辑器布局：占满主内容区，分栏分区卡片，左信息右配置
+   ============================================================ */
+
+/* ------------------------------ 投资市场 ------------------------------ */
+const InvestView = {
+  data() {
+    return {
+      tab: 'market', loading: true, market: [], mq: '', mpage: 1, pages: 1,
+      portfolio: null, board: [], canInvest: false, busy: false,
+    };
+  },
+  async created() {
+    this.canInvest = !!store.user;
+    await Promise.all([this.loadMarket(), this.loadPortfolio(), this.loadBoard()]);
+  },
+  methods: {
+    fmtTime,
+    async loadMarket() {
+      this.loading = true;
+      try {
+        const qs = new URLSearchParams({ page: this.mpage, q: this.mq });
+        const d = await Api.get('/invest/market?' + qs.toString());
+        this.market = d.items || [];
+        this.pages = d.pages || 1;
+      } catch (e) { toast(e.message, 'err'); }
+      this.loading = false;
+    },
+    async loadPortfolio() {
+      if (!store.user) return;
+      try { this.portfolio = await Api.get('/invest/portfolio'); } catch (e) {}
+    },
+    async loadBoard() {
+      try { this.board = (await Api.get('/invest/leaderboard')).items || []; } catch (e) {}
+    },
+    async trade(it, side, shares) {
+      if (!store.user) return this.$root.openAuth('login');
+      this.busy = true;
+      try {
+        const d = await Api.post('/invest/' + side, { problem_id: it.problem_id, shares: shares || 1 });
+        toast(side === 'buy'
+          ? '买入成功：花费 ' + d.cost + ' YM，持有 ' + d.shares + ' 份'
+          : '卖出成功：获得 ' + d.income + ' YM（盈亏 ' + (d.profit >= 0 ? '+' : '') + d.profit + '）', 'ok');
+        await Promise.all([this.loadMarket(), this.loadPortfolio(), this.loadBoard()]);
+      } catch (e) { toast(e.message, 'err'); }
+      this.busy = false;
+    },
+    onSearch() { clearTimeout(this._t); this._t = setTimeout(() => { this.mpage = 1; this.loadMarket(); }, 280); },
+  },
+  template: `
+  <div>
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">投资市场</h1>
+        <p class="page-sub">用 YM 值投资题目份额，题目越热门、质量越高，份额价格越高；涨跌盈亏实时结算</p>
+      </div>
+      <a href="#/rank" class="btn btn-ghost btn-sm">Rating & YM →</a>
+    </div>
+
+    <div class="card jg-toolbar">
+      <div class="tg-tabs">
+        <button class="tg-tab" :class="{ on: tab === 'market' }" @click="tab='market'">题目市场</button>
+        <button class="tg-tab" :class="{ on: tab === 'mine' }" @click="tab='mine';loadPortfolio()">我的持仓</button>
+        <button class="tg-tab" :class="{ on: tab === 'board' }" @click="tab='board'">投资榜</button>
+      </div>
+      <input v-if="tab==='market'" class="input jg-search" v-model="mq" @input="onSearch" placeholder="搜索题号或标题…">
+    </div>
+
+    <!-- 我的持仓概览 -->
+    <div v-if="portfolio && tab === 'mine'" class="grid grid-4 gap-3 mb-3">
+      <div class="card card-pad stat-card"><div class="text-2">可用 YM</div><div class="num big">{{ portfolio.cash }}</div></div>
+      <div class="card card-pad stat-card"><div class="text-2">持仓市值</div><div class="num big">{{ portfolio.holdings_value }}</div></div>
+      <div class="card card-pad stat-card"><div class="text-2">累计盈亏</div><div class="num big" :style="{color: portfolio.profit>=0?'var(--ok)':'var(--err)'}">{{ portfolio.profit>=0?'+':'' }}{{ portfolio.profit }}</div></div>
+      <div class="card card-pad stat-card"><div class="text-2">总资产</div><div class="num big" style="color:var(--brand)">{{ portfolio.net_worth }}</div></div>
+    </div>
+
+    <!-- 题目市场 -->
+    <div v-if="tab === 'market'" class="card">
+      <div v-if="loading" class="empty">加载中…</div>
+      <div v-else-if="!market.length" class="empty">暂时没有可投题目</div>
+      <div v-else class="jg-list">
+        <div v-for="it in market" :key="it.problem_id" class="iv-row">
+          <div class="iv-main">
+            <div class="jg-line">
+              <a :href="'#/problem/' + it.problem_id" class="link" style="font-weight:700">{{ it.code }}</a>
+              <a :href="'#/problem/' + it.problem_id" class="jg-target">{{ it.title }}</a>
+              <diff-tag :diff="it.difficulty"></diff-tag>
+              <span v-if="it.quality > 0" class="chip tg-gold">★ {{ it.quality }}</span>
+            </div>
+            <div class="jg-meta">
+              <span>份额价 <b class="num">{{ it.price }}</b> YM</span>
+              <span>·</span><span>投标人 {{ it.holders }}</span>
+              <span>·</span><span>提交 {{ it.submissions }} / AC {{ it.accepted }}</span>
+            </div>
+          </div>
+          <div class="iv-ops" v-if="canInvest">
+            <button class="btn btn-sm" :disabled="busy" @click="trade(it,'buy',1)">买入 1 份</button>
+            <button class="btn btn-sm" :disabled="busy" @click="trade(it,'buy',10)">买入 10 份</button>
+          </div>
+        </div>
+      </div>
+      <div class="jg-pager" v-if="pages > 1">
+        <button class="btn btn-sm" :disabled="mpage<=1" @click="mpage--;loadMarket()">上一页</button>
+        <span class="text-3 text-xs">第 {{ mpage }} / {{ pages }} 页</span>
+        <button class="btn btn-sm" :disabled="mpage>=pages" @click="mpage++;loadMarket()">下一页</button>
+      </div>
+    </div>
+
+    <!-- 我的持仓 -->
+    <div v-else-if="tab === 'mine'" class="card">
+      <div v-if="!store.user" class="empty">请先登录查看持仓</div>
+      <div v-else-if="!portfolio || !portfolio.items.length" class="empty">还没有持仓，去题目市场买入第一份吧</div>
+      <div v-else class="jg-list">
+        <div v-for="it in portfolio.items" :key="it.problem_id" class="iv-row">
+          <div class="iv-main">
+            <div class="jg-line">
+              <a :href="'#/problem/' + it.problem_id" class="link" style="font-weight:700">{{ it.code }}</a>
+              <span class="jg-target">{{ it.title }}</span>
+              <span class="chip">{{ it.shares }} 份</span>
+            </div>
+            <div class="jg-meta">
+              <span>现价 {{ it.price }}</span><span>·</span>
+              <span>成本 {{ it.cost }}</span><span>·</span>
+              <span>市值 {{ it.market_value }}</span><span>·</span>
+              <span :style="{color: it.profit>=0?'var(--ok)':'var(--err)'}">盈亏 {{ it.profit>=0?'+':'' }}{{ it.profit }}</span>
+            </div>
+          </div>
+          <div class="iv-ops">
+            <button class="btn btn-sm" :disabled="busy" @click="trade(it,'sell',1)">卖出 1 份</button>
+            <button class="btn btn-sm btn-danger" :disabled="busy" @click="trade(it,'sell',it.shares)">全部卖出</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 投资榜 -->
+    <div v-else class="card">
+      <div v-if="!board.length" class="empty">暂无数据</div>
+      <div v-else class="rank-list">
+        <a v-for="it in board" :key="it.id" :href="'#/user/' + it.id" class="rank-row">
+          <span class="rank-pos" :class="'pos-' + (it.position <= 3 ? it.position : 'n')">{{ it.position }}</span>
+          <avatar :name="it.nickname || it.username" size="sm" :src="it.avatar"></avatar>
+          <span class="rank-name" :class="'n-' + it.color">{{ it.nickname || it.username }}</span>
+          <span class="rank-solved text-3">可用 {{ it.cash }} YM</span>
+          <span class="rank-score num">{{ it.net_worth }}</span>
+        </a>
+      </div>
+    </div>
+  </div>`,
+};
+
+/* ------------------------------ 题目评定与 AI 审题（挂题目详情页内） ------------------------------ */
+const ReviewPanel = {
+  props: { pid: { type: [Number, String], required: true } },
+  data() {
+    return { loading: true, d: null, diff: '', quality: 0, comment: '', saving: false,
+      aiBusy: false, aiMsg: '', aiConfig: null, showAi: false };
+  },
+  async created() {
+    await this.load();
+    if (this.can('ai.check')) {
+      Api.get('/admin/ai-check/config').then(x => { this.aiConfig = x; }).catch(() => {});
+    }
+  },
+  methods: {
+    fmtTime,
+    async load() {
+      this.loading = true;
+      try {
+        this.d = await Api.get('/problems/' + this.pid + '/reviews');
+        if (this.d.mine) {
+          this.diff = this.d.mine.difficulty || '';
+          this.quality = this.d.mine.quality || 0;
+          this.comment = this.d.mine.comment || '';
+        }
+      } catch (e) { toast(e.message, 'err'); }
+      this.loading = false;
+    },
+    async save() {
+      if (!store.user) return this.$root.openAuth('login');
+      if (!this.diff) return toast('请选择你认为的难度', 'err');
+      this.saving = true;
+      try {
+        await Api.post('/problems/' + this.pid + '/reviews',
+          { difficulty: this.diff, quality: this.quality, comment: this.comment });
+        toast('评定已提交，感谢反馈（+5 YM）', 'ok');
+        await this.load();
+      } catch (e) { toast(e.message, 'err'); }
+      this.saving = false;
+    },
+    async runAiCheck() {
+      this.aiBusy = true; this.aiMsg = '';
+      try {
+        const r = await Api.post('/admin/problems/' + this.pid + '/ai-check', {});
+        this.aiMsg = '检测完成：' + r.verdict + '（AI 概率 ' + r.ai_probability + '%）· 来源 ' + r.source;
+        toast(this.aiMsg, 'ok');
+        await this.load();
+      } catch (e) { this.aiMsg = e.message; toast(e.message, 'err'); }
+      this.aiBusy = false;
+    },
+    async saveConfig() {
+      const key = prompt('请输入 gptzero.com 的 API Key（留空清空）：', '');
+      if (key === null) return;
+      try {
+        await Api.put('/admin/ai-check/config', { api_key: key });
+        this.aiConfig = await Api.get('/admin/ai-check/config');
+        toast('已保存', 'ok');
+      } catch (e) { toast(e.message, 'err'); }
+    },
+  },
+  template: `
+    <details class="card tg-panel" style="margin-top:14px">
+      <summary class="tg-summary">📊 难度 / 质量评定与审题 <span class="text-3" style="font-weight:400;font-size:12px">（点开查看）</span></summary>
+      <div style="padding:14px 18px 18px" v-if="loading">加载中…</div>
+      <div style="padding:14px 18px 18px" v-else-if="d">
+        <div class="flex gap-3" style="flex-wrap:wrap;align-items:center">
+          <span class="chip">社区质量 ★ {{ d.quality_avg || '—' }}（{{ d.quality_count }} 人）</span>
+          <span v-if="d.problem.ai_rate >= 0" class="chip"
+                :class="d.problem.ai_rate >= 50 ? 'tg-red' : 'tg-green'">
+            AI 率 {{ d.problem.ai_rate }}%
+          </span>
+          <span v-if="d.difficulty_votes && Object.keys(d.difficulty_votes).length" class="text-xs text-3">
+            难度投票：{{ Object.keys(d.difficulty_votes).map(k => k + '×' + d.difficulty_votes[k]).join('，') }}
+          </span>
+        </div>
+
+        <div class="mt-3" v-if="store.user">
+          <div class="text-sm" style="font-weight:650;margin-bottom:8px">我的评定</div>
+          <div class="flex gap-2 mb-2" style="flex-wrap:wrap;align-items:center">
+            <span class="text-xs text-3">难度</span>
+            <select class="select" style="width:auto;height:30px;font-size:12px" v-model="diff">
+              <option value="">请选择</option>
+              <option v-for="x in diffOrder()" :key="x" :value="x">{{ x }}</option>
+            </select>
+            <span class="text-xs text-3 ml-2">质量</span>
+            <button v-for="n in 5" :key="n" type="button" class="link-btn"
+                    style="font-size:18px;padding:0 2px" :style="{opacity: quality>=n?1:.3}"
+                    @click="quality=n">★</button>
+          </div>
+          <textarea class="textarea" rows="2" v-model="comment" placeholder="说说这道题的出题质量、题面清晰度…（选填）"></textarea>
+          <button class="btn btn-sm btn-primary mt-2" :disabled="saving" @click="save">{{ saving ? '提交中…' : '提交评定' }}</button>
+        </div>
+
+        <!-- 管理员审题（仅持 ai.check 权限可见） -->
+        <div v-if="can('ai.check')" class="tg-nominate mt-3">
+          <div class="flex gap-2" style="flex-wrap:wrap;align-items:center">
+            <b class="text-sm">管理员审题（gptzero.com）</b>
+            <button class="btn btn-sm" :disabled="aiBusy" @click="runAiCheck">
+              {{ aiBusy ? '检测中…' : '检测 AI 率' }}
+            </button>
+            <button class="btn btn-sm btn-ghost" @click="showAi = !showAi">API 配置</button>
+            <button v-if="can('system.config')" class="btn btn-sm btn-ghost" @click="saveConfig">设置 Key</button>
+          </div>
+          <div v-if="aiConfig" class="hint-text mt-1">
+            状态：{{ aiConfig.configured ? '已配置 ' + aiConfig.masked_key : '未配置 API Key' }} · {{ aiConfig.endpoint }}
+          </div>
+          <div v-if="aiMsg" class="hint-text mt-1">{{ aiMsg }}</div>
+          <div v-if="showAi" class="hint-text mt-1">
+            仅管理员可调用；检测结果写入 ai_checks 表并展示在题目页，用于审题与反 AI 生成题面。
+          </div>
+        </div>
+
+        <div v-if="d.reviews && d.reviews.length" class="mt-3">
+          <div class="text-sm" style="font-weight:650;margin-bottom:8px">近期评定</div>
+          <div v-for="r in d.reviews.slice(0,8)" :key="r.id" class="tg-vote-row">
+            <a :href="'#/user/' + r.user_id" class="link text-xs">{{ r.nickname || r.username }}</a>
+            <span class="chip" v-if="r.difficulty">{{ r.difficulty }}</span>
+            <span class="text-xs tg-gold" v-if="r.quality">{{ '★'.repeat(r.quality) }}</span>
+            <span class="text-xs text-2">{{ r.comment }}</span>
+          </div>
+        </div>
+      </div>
+    </details>`,
+};
+
+/* ------------------------------ 全页题目编辑器 ------------------------------ */
+const ProblemEditorView = {
+  components: { DiffTag },
+  props: { id: { type: [String, Number], default: '' } },
+  data() {
+    return {
+      loading: false, saving: false, e: null,
+      meta: { difficulties: [] },
+      dataToken: '', dataInfo: null, dataUploading: false, tcManual: false,
+      cpTags: [],
+    };
+  },
+  async created() {
+    this.meta = await Api.get('/meta').catch(() => ({ difficulties: [] }));
+    if (this.id) await this.loadProblem(this.id);
+    else this.e = this.blank();
+  },
+  methods: {
+    blank() {
+      return {
+        code: '', title: '', difficulty: '普及-', tags: '',
+        description: '', input_format: '', output_format: '', hint: '',
+        samples: [{ input: '', output: '' }], testcases: [{ input: '', output: '' }],
+        time_limit: 1000, memory_limit: 256, compare_mode: 'exact',
+        problem_type: 'standard', partial: false,
+        spj_lang: 'python3', spj_code: '', interactor_lang: 'python3', interactor_code: '',
+        visible: 1, visibility: 'public', has_data: false, data_cases: 0,
+        quality: 0, ai_rate: -1,
+      };
+    },
+    async loadProblem(id) {
+      this.loading = true;
+      try {
+        const full = await Api.get('/problems/' + id);
+        const tc = this.can('testcase.view')
+          ? await Api.get('/problems/' + id + '/testcases').catch(() => ({ items: [] }))
+          : { items: [] };
+        this.e = {
+          ...this.blank(), ...full,
+          tags: (full.tags || []).join(','),
+          samples: (full.samples || []).length ? full.samples : [{ input: '', output: '' }],
+          testcases: tc.items.length ? tc.items : [{ input: '', output: '' }],
+          visible: full.visible ? 1 : 0,
+        };
+        if (full.has_data) this.dataInfo = { cases: full.data_cases, bytes: full.data_bytes };
+        else this.tcManual = true;
+      } catch (e) { toast(e.message, 'err'); }
+      this.loading = false;
+    },
+    addRow(arr) { arr.push({ input: '', output: '' }); },
+    removeRow(arr, i) { arr.splice(i, 1); },
+    async uploadData(ev) {
+      const file = ev.target.files && ev.target.files[0];
+      ev.target.value = '';
+      if (!file) return;
+      if (!/\.zip$/i.test(file.name)) return toast('请选择 .zip 文件', 'err');
+      this.dataUploading = true;
+      try {
+        if (this.e.id) {
+          const d = await Api.upload('/problems/' + this.e.id + '/data', file);
+          this.dataInfo = { cases: d.cases, bytes: d.bytes };
+          this.e.has_data = true;
+          toast('数据包已生效：' + d.cases + ' 组', 'ok');
+        } else {
+          const d = await Api.upload('/uploads/testdata', file);
+          this.dataToken = d.token;
+          this.dataInfo = { cases: d.cases };
+          toast('数据包已就绪，保存题目后生效', 'ok');
+        }
+      } catch (e) { toast(e.message, 'err'); }
+      this.dataUploading = false;
+    },
+    async save() {
+      const e = this.e;
+      if (!e.title || !e.title.trim()) return toast('请填写题目标题', 'err');
+      if (e.problem_type === 'interactive' && !(e.interactor_code || '').trim())
+        return toast('交互题需要填写交互器源码', 'err');
+      if (e.compare_mode === 'spj' && !(e.spj_code || '').trim())
+        return toast('SPJ 需要填写评测器源码', 'err');
+      this.saving = true;
+      const body = {
+        code: e.code, title: e.title, difficulty: e.difficulty, tags: e.tags,
+        description: e.description, input_format: e.input_format,
+        output_format: e.output_format, hint: e.hint,
+        samples: e.samples, time_limit: Number(e.time_limit),
+        memory_limit: Number(e.memory_limit), compare_mode: e.compare_mode,
+        problem_type: e.problem_type, partial: e.partial ? 1 : 0,
+        spj_lang: e.compare_mode === 'spj' ? (e.spj_lang || 'python3') : '',
+        spj_code: e.compare_mode === 'spj' ? (e.spj_code || '') : '',
+        interactor_lang: e.problem_type === 'interactive' ? (e.interactor_lang || 'python3') : '',
+        interactor_code: e.problem_type === 'interactive' ? (e.interactor_code || '') : '',
+        visible: Number(e.visible), visibility: e.visibility || 'public',
+      };
+      if (this.can('testcase.edit')) {
+        body.testcases = e.testcases.filter(t => (t.input || '').length || (t.output || '').length);
+        if (this.dataToken) body.data_token = this.dataToken;
+      }
+      try {
+        let d;
+        if (e.id) d = await Api.put('/problems/' + e.id, body);
+        else d = await Api.post('/problems', body);
+        toast('已保存', 'ok');
+        location.hash = '#/problem/' + (e.id || d.id);
+      } catch (err) { toast(err.message, 'err'); }
+      this.saving = false;
+    },
+  },
+  template: `
+  <div class="full-page editor-page" v-if="e">
+    <div class="page-head editor-head">
+      <div>
+        <div class="text-xs text-3 mb-1"><a href="#/admin" class="link">后台管理</a> / 题目编辑</div>
+        <h1 class="page-title">{{ e.id ? '编辑题目 ' + (e.code || '') : '新建题目' }}</h1>
+      </div>
+      <div class="flex gap-2">
+        <a :href="e.id ? '#/problem/' + e.id : '#/admin'" class="btn btn-ghost">取消</a>
+        <button class="btn btn-primary" :disabled="saving" @click="save">{{ saving ? '保存中…' : '保存题目' }}</button>
+      </div>
+    </div>
+
+    <div class="editor-grid">
+      <!-- 左侧：题面主区 -->
+      <div class="editor-main">
+        <div class="card card-pad mb-3">
+          <div class="card-title mb-3">基本信息</div>
+          <div class="grid grid-2 gap-3">
+            <div class="field"><label class="label">题目标题 *</label>
+              <input class="input" v-model="e.title" placeholder="例如：两数之和"></div>
+            <div class="field"><label class="label">题目编号</label>
+              <input class="input" v-model="e.code" placeholder="留空自动生成"></div>
+          </div>
+          <div class="grid grid-2 gap-3 mt-3">
+            <div class="field"><label class="label">难度</label>
+              <select class="select" v-model="e.difficulty">
+                <option v-for="d in meta.difficulties" :key="d" :value="d">{{ d }}</option>
+              </select></div>
+            <div class="field"><label class="label">标签（逗号分隔）</label>
+              <input class="input" v-model="e.tags" placeholder="动态规划,二分"></div>
+          </div>
+        </div>
+
+        <div class="card card-pad mb-3">
+          <div class="card-title mb-3">题目描述</div>
+          <div class="field mb-3"><label class="label">题面（支持 Markdown / LaTeX）</label>
+            <textarea class="textarea" rows="8" v-model="e.description" placeholder="描述题意、背景、约束…"></textarea></div>
+          <div class="grid grid-2 gap-3">
+            <div class="field"><label class="label">输入格式</label>
+              <textarea class="textarea" rows="4" v-model="e.input_format"></textarea></div>
+            <div class="field"><label class="label">输出格式</label>
+              <textarea class="textarea" rows="4" v-model="e.output_format"></textarea></div>
+          </div>
+          <div class="field mt-3"><label class="label">提示</label>
+            <textarea class="textarea" rows="2" v-model="e.hint"></textarea></div>
+        </div>
+
+        <div class="card card-pad mb-3">
+          <div class="flex-between mb-3">
+            <div class="card-title">样例</div>
+            <button class="btn btn-sm" @click="addRow(e.samples)">+ 添加样例</button>
+          </div>
+          <div v-for="(s, i) in e.samples" :key="'s'+i" class="grid grid-2 gap-2 mb-2">
+            <div>
+              <div class="flex-between mb-1"><span class="text-xs text-3">样例输入 #{{ i+1 }}</span>
+                <button class="link-btn text-xs" @click="removeRow(e.samples,i)">删除</button></div>
+              <textarea class="textarea mono" rows="3" v-model="s.input"></textarea></div>
+            <div>
+              <div class="flex-between mb-1"><span class="text-xs text-3">样例输出 #{{ i+1 }}</span></div>
+              <textarea class="textarea mono" rows="3" v-model="s.output"></textarea></div>
+          </div>
+        </div>
+
+        <!-- 测试数据 -->
+        <div class="card card-pad mb-3" v-if="can('testcase.edit')">
+          <div class="card-title mb-3">测试数据</div>
+          <div class="mb-3" style="border:1px dashed var(--border);border-radius:10px;padding:12px">
+            <div class="flex items-center gap-3">
+              <div style="flex:1">
+                <b class="text-sm">整包上传（推荐）</b>
+                <div class="hint-text">zip 内放成对 <code class="mono">x.in / x.out</code>，单包 ≤ 16 MB。
+                  <template v-if="dataInfo">当前：<b>{{ dataInfo.cases }} 组测试点</b></template>
+                </div>
+              </div>
+              <label class="btn btn-sm" style="cursor:pointer">
+                {{ dataUploading ? '上传中…' : (dataInfo ? '重新上传' : '上传 zip') }}
+                <input type="file" accept=".zip" style="display:none" :disabled="dataUploading" @change="uploadData">
+              </label>
+            </div>
+            <div v-if="e.id && dataInfo" class="mt-2">
+              <data-package :problem-id="e.id" :cases="dataInfo.cases" :bytes="e.data_bytes"></data-package>
+            </div>
+          </div>
+          <button class="btn btn-sm" @click="tcManual = !tcManual">
+            {{ tcManual ? '收起逐条录入' : '逐条录入测试点' }}
+          </button>
+          <template v-if="tcManual">
+            <div v-for="(t, i) in e.testcases" :key="'t'+i" class="mt-2"
+                 style="border:1px solid var(--border);border-radius:8px;padding:8px 10px">
+              <div class="flex-between mb-1">
+                <span class="text-xs text-3">测试点 #{{ i+1 }}</span>
+                <button class="btn btn-sm btn-danger" @click="removeRow(e.testcases,i)">删除</button>
+              </div>
+              <div class="grid grid-2 gap-2">
+                <textarea class="textarea mono" rows="2" v-model="t.input" placeholder="输入数据"></textarea>
+                <textarea class="textarea mono" rows="2" v-model="t.output" placeholder="期望输出"></textarea>
+              </div>
+            </div>
+            <button class="btn btn-sm mt-2" @click="addRow(e.testcases)">+ 添加测试点</button>
+          </template>
+        </div>
+      </div>
+
+      <!-- 右侧：判题与发布配置 -->
+      <div class="editor-side">
+        <div class="card card-pad mb-3">
+          <div class="card-title mb-3">评测配置</div>
+          <div class="field mb-3">
+            <label class="label">题型</label>
+            <select class="select" v-model="e.problem_type">
+              <option v-for="t in [
+                {k:'standard',n:'标准题'},{k:'interactive',n:'交互题'},
+                {k:'function',n:'函数题'},{k:'output_only',n:'提交答案题'},{k:'choice',n:'选择题'}]"
+                :key="t.k" :value="t.k">{{ t.n }}</option>
+            </select>
+          </div>
+          <div class="field mb-3">
+            <label class="label">评测方式</label>
+            <select class="select" v-model="e.compare_mode">
+              <option value="exact">严格比较</option>
+              <option value="token">忽略空白</option>
+              <option value="line">逐行比较</option>
+              <option value="float">浮点比较</option>
+              <option value="spj">SPJ 特判</option>
+            </select>
+          </div>
+          <div class="grid grid-2 gap-2 mb-3">
+            <div class="field"><label class="label">时间限制 (ms)</label>
+              <input class="input" type="number" v-model="e.time_limit"></div>
+            <div class="field"><label class="label">内存限制 (MB)</label>
+              <input class="input" type="number" v-model="e.memory_limit"></div>
+          </div>
+          <label class="flex gap-2 items-center" style="cursor:pointer">
+            <input type="checkbox" v-model="e.partial" style="flex:none">
+            <span class="text-sm">OI 部分分（按通过测试点计分）</span>
+          </label>
+        </div>
+
+        <!-- SPJ 评测器 -->
+        <div class="card card-pad mb-3" v-if="e.compare_mode === 'spj'">
+          <div class="card-title mb-2">SPJ 评测器</div>
+          <div class="field mb-2"><label class="label">语言</label>
+            <select class="select" v-model="e.spj_lang">
+              <option value="python3">Python 3</option><option value="cpp">C++ 17</option>
+            </select></div>
+          <div class="field"><label class="label">评测器源码</label>
+            <textarea class="textarea mono" rows="8" v-model="e.spj_code"
+              placeholder="argv[1]=输入文件  argv[2]=选手输出  argv[3]=标准输出&#10;退出码 0 = AC，非 0 = WA"></textarea>
+            <div class="hint-text">评测器不泄露给普通用户。</div></div>
+        </div>
+
+        <!-- 交互器 -->
+        <div class="card card-pad mb-3" v-if="e.problem_type === 'interactive'">
+          <div class="card-title mb-2">交互器（Interactor）</div>
+          <div class="field mb-2"><label class="label">语言</label>
+            <select class="select" v-model="e.interactor_lang">
+              <option value="python3">Python 3</option><option value="cpp">C++ 17</option>
+            </select></div>
+          <div class="field"><label class="label">交互器源码</label>
+            <textarea class="textarea mono" rows="10" v-model="e.interactor_code"
+              placeholder="argv[1]=本测试点输入文件&#10;stdin=选手输出  stdout=写给选手的输入&#10;退出码 0 = AC，非 0 = WA"></textarea>
+            <div class="hint-text">交互器与选手程序通过双向管道实时通讯，退出码 0 判 AC。</div></div>
+        </div>
+
+        <div class="card card-pad mb-3">
+          <div class="card-title mb-3">发布设置</div>
+          <div class="field mb-3"><label class="label">上架状态</label>
+            <select class="select" v-model="e.visible" :disabled="!can('problem.publish')">
+              <option :value="1">已上架（进题库）</option><option :value="0">未上架</option>
+            </select></div>
+          <div class="field"><label class="label">链接可见性</label>
+            <select class="select" v-model="e.visibility">
+              <option value="public">公开链接</option><option value="hidden">仅自己可见</option>
+            </select></div>
+        </div>
+
+        <div class="card card-pad" v-if="e.id">
+          <div class="card-title mb-2">审题信息</div>
+          <div class="text-sm text-2">质量评分：<b>{{ e.quality || '暂无' }}</b></div>
+          <div class="text-sm text-2 mt-1">AI 率：<b>{{ e.ai_rate >= 0 ? e.ai_rate + '%' : '未检测' }}</b></div>
+          <a :href="'#/problem/' + e.id" class="link text-xs mt-2" style="display:inline-block">前往题目页评定 / 审题 →</a>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div v-else class="card card-pad"><loading></loading></div>`,
+};
+
+/* ------------------------------ 全页比赛编辑器 ------------------------------ */
+const ContestEditorView = {
+  props: { id: { type: [String, Number], default: '' } },
+  data() {
+    return {
+      loading: false, saving: false, c: null,
+      picked: [],
+      cp: { q: '', page: 1, results: [], total: 0, busy: false },
+      meta: { rules: [], kinds: [] },
+    };
+  },
+  async created() {
+    this.meta = await Api.get('/meta').catch(() => ({}));
+    if (this.id) await this.loadContest(this.id);
+    else this.c = this.blank();
+    await this.searchProblems();
+  },
+  methods: {
+    blank() {
+      const now = new Date(Date.now() + 3600 * 1000);
+      const end = new Date(Date.now() + 5 * 3600 * 1000);
+      const fmt = d => d.toISOString().slice(0, 16);
+      return { title: '', description: '', start_at: fmt(now), end_at: fmt(end),
+        rule: 'ACM', kind: 'private', rated: false, invite_code: '', visible: 0 };
+    },
+    async loadContest(id) {
+      this.loading = true;
+      try {
+        const d = await Api.get('/contests/' + id);
+        const c = d.contest || d;
+        const fmt = ts => ts ? new Date(Number(ts) * 1000).toISOString().slice(0, 16) : '';
+        this.c = {
+          title: c.title || '', description: c.description || '',
+          start_at: fmt(c.start_at), end_at: fmt(c.end_at),
+          rule: c.rule || 'ACM', kind: c.kind || 'private',
+          rated: !!c.rated, invite_code: c.invite_code || '', visible: c.visible ? 1 : 0,
+        };
+        this.picked = (d.problems || []).map(p => ({ id: p.id, code: p.code, title: p.title }));
+      } catch (e) { toast(e.message, 'err'); }
+      this.loading = false;
+    },
+    async searchProblems() {
+      this.cp.busy = true;
+      try {
+        const qs = new URLSearchParams({ page: this.cp.page, size: 20, q: this.cp.q });
+        const d = await Api.get('/problems?' + qs.toString());
+        this.cp.results = d.items || [];
+        this.cp.total = d.total || 0;
+      } catch (e) {}
+      this.cp.busy = false;
+    },
+    addProblem(p) {
+      if (!this.picked.some(x => x.id === p.id)) this.picked.push({ id: p.id, code: p.code, title: p.title });
+    },
+    removeProblem(i) { this.picked.splice(i, 1); },
+    moveProblem(i, dir) {
+      const j = i + dir;
+      if (j < 0 || j >= this.picked.length) return;
+      const t = this.picked[i]; this.picked[i] = this.picked[j]; this.picked[j] = t;
+    },
+    async save() {
+      const c = this.c;
+      if (!c.title || !c.title.trim()) return toast('请填写比赛标题', 'err');
+      if (!this.picked.length) return toast('请至少选择一道题目', 'err');
+      const body = {
+        title: c.title, description: c.description,
+        start_at: Math.floor(new Date(c.start_at).getTime() / 1000),
+        end_at: Math.floor(new Date(c.end_at).getTime() / 1000),
+        rule: c.rule, problem_ids: this.picked.map(p => p.id),
+      };
+      if (this.can('contest.review')) {
+        body.kind = c.kind; body.rated = c.rated ? 1 : 0;
+      }
+      if (c.invite_code) body.invite_code = c.invite_code;
+      this.saving = true;
+      try {
+        let d;
+        if (this.id) d = await Api.put('/contests/' + this.id, body);
+        else d = await Api.post('/contests', body);
+        toast('比赛已保存', 'ok');
+        location.hash = '#/contest/' + (this.id || d.id);
+      } catch (e) { toast(e.message, 'err'); }
+      this.saving = false;
+    },
+  },
+  template: `
+  <div class="full-page editor-page" v-if="c">
+    <div class="page-head editor-head">
+      <div>
+        <div class="text-xs text-3 mb-1"><a href="#/admin" class="link">后台管理</a> / 比赛编辑</div>
+        <h1 class="page-title">{{ c.title ? '编辑比赛：' + c.title : '新建比赛' }}</h1>
+      </div>
+      <div class="flex gap-2">
+        <a :href="c.id ? '#/contest/' + c.id : '#/admin'" class="btn btn-ghost">取消</a>
+        <button class="btn btn-primary" :disabled="saving" @click="save">{{ saving ? '保存中…' : '保存比赛' }}</button>
+      </div>
+    </div>
+
+    <div class="editor-grid">
+      <div class="editor-main">
+        <div class="card card-pad mb-3">
+          <div class="card-title mb-3">比赛信息</div>
+          <div class="field mb-3"><label class="label">比赛标题 *</label>
+            <input class="input" v-model="c.title" placeholder="例如：YMOJ 每周热身赛"></div>
+          <div class="field"><label class="label">比赛说明</label>
+            <textarea class="textarea" rows="6" v-model="c.description" placeholder="赛制、范围、注意事项…"></textarea></div>
+        </div>
+
+        <div class="card card-pad mb-3">
+          <div class="flex-between mb-3">
+            <div class="card-title">已选题目 <span class="text-3" style="font-weight:400;font-size:12px">（按顺序）</span></div>
+            <span class="chip">{{ picked.length }} 题</span>
+          </div>
+          <div v-if="!picked.length" class="empty">从右侧题库搜索并添加题目</div>
+          <div v-for="(p, i) in picked" :key="p.id" class="ce-pick-row">
+            <span class="rank-pos pos-n">{{ i + 1 }}</span>
+            <a :href="'#/problem/' + p.id" class="link" style="font-weight:650">{{ p.code }}</a>
+            <span class="jg-target">{{ p.title }}</span>
+            <div class="ml-auto flex gap-1">
+              <button class="btn btn-sm btn-ghost" :disabled="i===0" @click="moveProblem(i,-1)">↑</button>
+              <button class="btn btn-sm btn-ghost" :disabled="i===picked.length-1" @click="moveProblem(i,1)">↓</button>
+              <button class="btn btn-sm btn-danger" @click="removeProblem(i)">移出</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="editor-side">
+        <div class="card card-pad mb-3">
+          <div class="card-title mb-3">赛制与时间</div>
+          <div class="field mb-3"><label class="label">赛制</label>
+            <select class="select" v-model="c.rule">
+              <option value="ACM">ACM-ICPC</option><option value="OI">OI</option>
+            </select></div>
+          <div class="field mb-3"><label class="label">开始时间</label>
+            <input class="input" type="datetime-local" v-model="c.start_at"></div>
+          <div class="field mb-3"><label class="label">结束时间</label>
+            <input class="input" type="datetime-local" v-model="c.end_at"></div>
+          <div v-if="can('contest.review')" class="field mb-3">
+            <label class="label">比赛类型</label>
+            <select class="select" v-model="c.kind">
+              <option value="private">个人赛</option>
+              <option value="invitational">邀请赛</option>
+              <option value="public">公开赛</option>
+              <option value="weekly">周赛</option>
+            </select></div>
+          <label v-if="can('contest.review')" class="flex gap-2 items-center" style="cursor:pointer">
+            <input type="checkbox" v-model="c.rated" style="flex:none">
+            <span class="text-sm">计入 Rating（影响名字颜色）</span>
+          </label>
+        </div>
+
+        <div class="card card-pad mb-3">
+          <div class="card-title mb-3">从题库选题</div>
+          <input class="input mb-2" v-model="cp.q" @input="cp.page=1;searchProblems()" placeholder="搜索题号或标题…">
+          <div v-for="p in cp.results" :key="p.id" class="ce-search-row">
+            <div style="min-width:0">
+              <a :href="'#/problem/' + p.id" class="link text-xs" style="font-weight:650">{{ p.code }}</a>
+              <div class="text-xs text-2" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ p.title }}</div>
+            </div>
+            <button class="btn btn-sm" :disabled="picked.some(x=>x.id===p.id)"
+                    @click="addProblem(p)">{{ picked.some(x=>x.id===p.id) ? '已选' : '+ 添加' }}</button>
+          </div>
+          <div v-if="!cp.results.length" class="text-xs text-3">没有匹配的题目</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div v-else class="card card-pad"><loading></loading></div>`,
 };
 
 /* ===== js/app.js ===== */
@@ -8881,11 +10514,22 @@ const ROUTE_TABLE = [
   { re: /^\/submission\/(\d+)$/, view: 'SubmissionView', param: 1, nav: '/submissions' },
   { re: /^\/ranking$/, view: 'RankingView', nav: '/ranking' },
   { re: /^\/rank$/, view: 'RankView', nav: '/rank' },
+  { re: /^\/invest$/, view: 'InvestView', nav: '/invest' },
+  { re: /^\/problem\/new$/, view: 'ProblemEditorView', nav: '' },
+  { re: /^\/problem\/(\d+)\/edit$/, view: 'ProblemEditorView', param: 1, nav: '' },
+  { re: /^\/contest\/new$/, view: 'ContestEditorView', nav: '' },
+  { re: /^\/contest\/(\d+)\/edit$/, view: 'ContestEditorView', param: 1, nav: '' },
+  { re: /^\/tags$/, view: 'TagsView', nav: '/tags' },
+  { re: /^\/tag\/(\d+)$/, view: 'TagDetailView', param: 1, nav: '/tags' },
+  { re: /^\/staff$/, view: 'StaffView', nav: '/staff' },
+  { re: /^\/achievements$/, view: 'AchievementsView', nav: '/achievements' },
+  { re: /^\/preferences$/, view: 'PreferencesView', nav: '' },
   { re: /^\/contests$/, view: 'ContestsView', nav: '/contests' },
   { re: /^\/contest\/(\d+)$/, view: 'ContestView', param: 1, nav: '/contests' },
   { re: /^\/discuss$/, view: 'DiscussView', nav: '/discuss' },
   { re: /^\/post\/(\d+)$/, view: 'PostView', param: 1, nav: '/discuss' },
   { re: /^\/solution\/(\d+)$/, view: 'SolutionView', param: 1, nav: '/discuss' },
+  { re: /^\/judgement$/, view: 'JudgementView', nav: '/judgement' },
   { re: /^\/tickets$/, view: 'TicketsView', nav: '/tickets' },
   { re: /^\/ticket\/(\d+)$/, view: 'TicketView', param: 1, nav: '/tickets' },
   { re: /^\/messages$/, view: 'MessagesView', nav: '/messages' },
@@ -8907,7 +10551,9 @@ const VIEWS = {
   HomeView, ProblemsView, ContributeView, ProblemView, SubmitView, SubmissionsView, SubmissionView,
   TrainingView, FavoritesView, ListsView, ListDetailView, AbilityView, WeakBookView,
   RankingView, ContestsView, ContestView, DiscussView, PostView, SolutionView,
-  RankView,
+  RankView, JudgementView,
+  TagsView, TagDetailView, StaffView, AchievementsView, PreferencesView,
+  InvestView, ProblemEditorView, ContestEditorView,
   AppealView, WorksView,
   TicketsView, TicketView, MessagesView,
   UserView, SettingsView, AdminView, NotFoundView,
@@ -8937,13 +10583,21 @@ const App = {
         { path: '/problems', label: '题库' },
         { path: '/training', label: '训练' },
         { path: '/contests', label: '比赛' },
-        { path: '/rank', label: '段位' },
+        { path: '/rank', label: 'Rating' },
+        { path: '/invest', label: '投资', auth: true },
         { path: '/ranking', label: '排行' },
+        { path: '/tags', label: '标签' },
+        { path: '/achievements', label: '成就' },
+        { path: '/staff', label: '管理组' },
+        { path: '/judgement', label: '陶片放逐' },
         { path: '/discuss', label: '讨论' },
         { path: '/tickets', label: '工单' },
         { path: '/messages', label: '私信', auth: true },
       ],
+      // 顶栏只保留洛谷式的一级主入口，其余功能全部收进左侧图标栏，避免顶栏拥挤
+      topNav: ['/', '/problems', '/contests', '/discuss', '/rank'],
       theme: store.theme,
+      railOpen: LS.get('oj_rail_open') !== '0',
       menuOpen: false,
       authMode: 'login',
       authModal: false,
@@ -9005,6 +10659,7 @@ const App = {
     // 通知：登录后拉一次，之后靠切页 / 点铃铛刷新
     this.$watch('user', u => { if (u) loadNotifications(); else { notif.unread = 0; notif.items = []; } },
       { immediate: true });
+    this.$watch('railOpen', v => LS.set('oj_rail_open', v ? '1' : '0'));
     // 注册规则（要邮箱 / 要打码）只在真的打开注册框时才需要，
     // 以前每次进站都白拉一次 policy + 一张验证码图，白白多两个往返。
   },
@@ -9015,10 +10670,49 @@ const App = {
       if (path === '/') return this.route.path === '/';
       return this.route.nav === path;
     },
+    railIcon(path) {
+      // 左侧窄栏的线性图标，统一 20×20、currentColor
+      const s = (inner) => '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + '</svg>';
+      const M = {
+        '/': s('<path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M9.5 20v-5.5h5V20"/>'),
+        '/problems': s('<path d="M4 5.5h16v13H4z"/><path d="M8 9h8M8 12.5h8M8 16h5"/>'),
+        '/training': s('<path d="M4 18 9 13l4 3 7-8"/><path d="M16 8h4v4"/>'),
+        '/contests': s('<path d="M7 4h10v4a5 5 0 0 1-10 0z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/><path d="M12 13v4M8.5 20h7"/>'),
+        '/rank': s('<path d="M12 3 14.8 8.7 21 9.6l-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/>'),
+        '/invest': s('<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/><path d="M3 21h18"/>'),
+        '/ranking': s('<path d="M4 20V11M10 20V5M16 20v-7M22 20H2"/>'),
+        '/tags': s('<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V4h9l8.6 8.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.2"/>'),
+        '/achievements': s('<circle cx="12" cy="9" r="6"/><path d="M8.5 14.5 7 21l5-2.5L17 21l-1.5-6.5"/>'),
+        '/staff': s('<circle cx="9" cy="8" r="3"/><path d="M3 20v-1a6 6 0 0 1 12 0v1"/><path d="M17 11a3 3 0 1 0-1-5.8M17 14a5 5 0 0 1 4 5v1"/>'),
+        '/preferences': s('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2 2-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6V21h-3v-.1a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1-2-2 .1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H3v-3h.1a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1 2-2 .1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.6V3h3v.1a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1 2 2-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.6 1H21v3h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+        '/judgement': s('<path d="M12 3v18M5 7h14"/><path d="M6 7l-3 7h6zM18 7l-3 7h6z"/>'),
+        '/discuss': s('<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>'),
+        '/tickets': s('<path d="M4 6h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4z"/><path d="M12 6v12"/>'),
+        '/messages': s('<path d="M4 5h16v12H8l-4 3z"/><path d="M8 10h8M8 13h5"/>'),
+        '/appeal': s('<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>'),
+        'theme': s('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
+      };
+      return M[path] || M['/'];
+    },
     applyTheme(t) {
       document.documentElement.setAttribute('data-theme', t);
       store.theme = t;
       LS.set('oj_theme', t);
+    },
+    /* 把账号偏好即时应用到界面：主题、字号、代码字号、缩进、侧栏 */
+    applyPrefs(p) {
+      if (!p) return;
+      const t = p.theme === 'system'
+        ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+        : (p.theme || 'light');
+      this.applyTheme(t);
+      this.railOpen = !!p.rail_open;
+      const root = document.documentElement;
+      root.style.setProperty('--prefs-font', (p.font_size || 14) + 'px');
+      root.style.setProperty('--prefs-code-font', (p.editor_font_size || 14) + 'px');
+      root.style.setProperty('--prefs-tab', (p.editor_tab || 4) + 'ch');
+      root.style.setProperty('--prefs-wrap', p.editor_wrap ? 'pre-wrap' : 'pre');
+      if (p.default_lang) LS.set('oj_lang', p.default_lang);
     },
     toggleTheme() {
       this.theme = this.theme === 'light' ? 'dark' : 'light';
@@ -9029,6 +10723,7 @@ const App = {
       const pre = window.__BOOT__ && window.__BOOT__['/api/auth/me'];
       if (pre && pre.user) {
         store.user = pre.user;
+        this.applyPrefs(pre.user.preferences);
         store.ready = true;
         return;
       }
@@ -9036,6 +10731,7 @@ const App = {
         try {
           const d = await Api.get('/auth/me');
           store.user = d.user;
+          this.applyPrefs(d.user.preferences);
         } catch (e) {
           Api.clearToken();
         }
@@ -9164,6 +10860,7 @@ const App = {
         }
         Api.setToken(d.token);
         store.user = d.user;
+        this.applyPrefs(d.user.preferences);
         this.authModal = false;
         document.removeEventListener('keydown', this.escClose);
         toast(isLogin ? '欢迎回来，' + (d.user.nickname || d.user.username) : '注册成功，开始你的第一道题', 'ok');
@@ -9282,7 +10979,7 @@ app.mixin({
 
 const GLOBAL_COMPONENTS = {
   StatusBadge, DiffTag, Pager, Avatar, AvatarPick, UName, MdView, CodeEditor, Sparkline, Donut, Heatmap, Modal, Loading,
-  DataPackage,
+  DataPackage, TagPill, TagPanel, ReviewPanel,
 };
 Object.keys(GLOBAL_COMPONENTS).forEach(k => app.component(k, GLOBAL_COMPONENTS[k]));
 // 模板里写的是 <uname>，Vue 只会按 'uname' 去找，不会把 'UName' 匹配过来

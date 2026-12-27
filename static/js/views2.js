@@ -2424,6 +2424,12 @@ const TABS = [
 
 const AdminView = {
   components: { Pager, DiffTag },
+  // 独立后台页（admin.html）会以 embedded 模式挂载，此时左侧竖排导航接管页签切换，
+  // 隐藏本组件自带的 page-head 和横排页签；前台 #/admin 仍保持原样兼容。
+  props: {
+    embedded: { type: Boolean, default: false },
+    initialTab: { type: String, default: '' },
+  },
   data() {
     return {
       tab: 'problems', problems: [], users: [], announcements: [], contests: [],
@@ -2469,10 +2475,14 @@ const AdminView = {
     };
   },
   watch: {
-    // 切到比赛页签才去拉选题清单，平时不浪费一次请求
+    // 独立后台页左侧导航切换页签时同步过来
+    initialTab(v) { if (v) this.tab = v; },
+    // 切到对应页签才去拉数据，平时不浪费请求（前后台两套导航共用这一处）
     tab(v) {
       if (v === 'contests' && !this.cp.loaded) this.loadCP(true);
       if (v === 'pms') this.loadPMs();
+      if (v === 'tickets') this.loadTickets();
+      if (v === 'system') { this.loadRuntime(); this.loadBackups(); }
     },
   },
   async created() {
@@ -2481,9 +2491,10 @@ const AdminView = {
     const m = /[?&]tab=([a-z]+)/.exec(location.hash || '');
     const explicit = !!(m && ['problems', 'users', 'pms', 'contests', 'ann', 'tickets', 'system'].includes(m[1]));
     if (explicit) this.tab = m[1];
+    else if (this.initialTab) this.tab = this.initialTab;
     await this.loadAll();
     // 登录态可能晚于视图创建才恢复，这时 firstTab() 拿到的权限是空的，补一次
-    if (!explicit) this.tab = this.firstTab();
+    if (!explicit && !this.initialTab) this.tab = this.firstTab();
     if (this.tab === 'contests') this.loadCP(true);
     if (this.tab === 'pms') this.loadPMs();
     if (this.tab === 'system') {
@@ -3395,16 +3406,18 @@ const AdminView = {
   },
   template: `
   <div>
-    <div class="page-head">
-      <div><h1 class="page-title">管理后台</h1>
-        <div class="page-sub">题目、测试数据、用户与比赛管理</div></div>
-    </div>
-    <div class="tabs mb-4" style="background:var(--bg-elev);border-radius:10px;border:1px solid var(--border)">
-      <button v-for="t in visibleTabs" :key="t.key" class="tab" :class="{on: tab===t.key}"
-              @click="tab=t.key; t.key==='tickets' && loadTickets(); t.key==='system' && (loadRuntime(), loadBackups())">
-        {{ t.label }}<span v-if="t.key==='tickets' && ticketCounts.open" class="tab-badge" style="background:var(--warn-soft);color:var(--warn)">{{ ticketCounts.open }}</span>
-      </button>
-    </div>
+    <template v-if="!embedded">
+      <div class="page-head">
+        <div><h1 class="page-title">管理后台</h1>
+          <div class="page-sub">题目、测试数据、用户与比赛管理</div></div>
+      </div>
+      <div class="tabs mb-4" style="background:var(--bg-elev);border-radius:10px;border:1px solid var(--border)">
+        <button v-for="t in visibleTabs" :key="t.key" class="tab" :class="{on: tab===t.key}"
+                @click="tab=t.key">
+          {{ t.label }}<span v-if="t.key==='tickets' && ticketCounts.open" class="tab-badge" style="background:var(--warn-soft);color:var(--warn)">{{ ticketCounts.open }}</span>
+        </button>
+      </div>
+    </template>
     <div v-if="!visibleTabs.some(t => t.key === tab)" class="card card-pad">
       <div class="empty">当前账号没有这个页签的权限，请联系站长开通</div>
     </div>

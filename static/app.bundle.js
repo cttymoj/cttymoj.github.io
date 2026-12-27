@@ -5064,6 +5064,12 @@ const TABS = [
 
 const AdminView = {
   components: { Pager, DiffTag },
+  // 独立后台页（admin.html）会以 embedded 模式挂载，此时左侧竖排导航接管页签切换，
+  // 隐藏本组件自带的 page-head 和横排页签；前台 #/admin 仍保持原样兼容。
+  props: {
+    embedded: { type: Boolean, default: false },
+    initialTab: { type: String, default: '' },
+  },
   data() {
     return {
       tab: 'problems', problems: [], users: [], announcements: [], contests: [],
@@ -5109,10 +5115,14 @@ const AdminView = {
     };
   },
   watch: {
-    // 切到比赛页签才去拉选题清单，平时不浪费一次请求
+    // 独立后台页左侧导航切换页签时同步过来
+    initialTab(v) { if (v) this.tab = v; },
+    // 切到对应页签才去拉数据，平时不浪费请求（前后台两套导航共用这一处）
     tab(v) {
       if (v === 'contests' && !this.cp.loaded) this.loadCP(true);
       if (v === 'pms') this.loadPMs();
+      if (v === 'tickets') this.loadTickets();
+      if (v === 'system') { this.loadRuntime(); this.loadBackups(); }
     },
   },
   async created() {
@@ -5121,9 +5131,10 @@ const AdminView = {
     const m = /[?&]tab=([a-z]+)/.exec(location.hash || '');
     const explicit = !!(m && ['problems', 'users', 'pms', 'contests', 'ann', 'tickets', 'system'].includes(m[1]));
     if (explicit) this.tab = m[1];
+    else if (this.initialTab) this.tab = this.initialTab;
     await this.loadAll();
     // 登录态可能晚于视图创建才恢复，这时 firstTab() 拿到的权限是空的，补一次
-    if (!explicit) this.tab = this.firstTab();
+    if (!explicit && !this.initialTab) this.tab = this.firstTab();
     if (this.tab === 'contests') this.loadCP(true);
     if (this.tab === 'pms') this.loadPMs();
     if (this.tab === 'system') {
@@ -6035,16 +6046,18 @@ const AdminView = {
   },
   template: `
   <div>
-    <div class="page-head">
-      <div><h1 class="page-title">管理后台</h1>
-        <div class="page-sub">题目、测试数据、用户与比赛管理</div></div>
-    </div>
-    <div class="tabs mb-4" style="background:var(--bg-elev);border-radius:10px;border:1px solid var(--border)">
-      <button v-for="t in visibleTabs" :key="t.key" class="tab" :class="{on: tab===t.key}"
-              @click="tab=t.key; t.key==='tickets' && loadTickets(); t.key==='system' && (loadRuntime(), loadBackups())">
-        {{ t.label }}<span v-if="t.key==='tickets' && ticketCounts.open" class="tab-badge" style="background:var(--warn-soft);color:var(--warn)">{{ ticketCounts.open }}</span>
-      </button>
-    </div>
+    <template v-if="!embedded">
+      <div class="page-head">
+        <div><h1 class="page-title">管理后台</h1>
+          <div class="page-sub">题目、测试数据、用户与比赛管理</div></div>
+      </div>
+      <div class="tabs mb-4" style="background:var(--bg-elev);border-radius:10px;border:1px solid var(--border)">
+        <button v-for="t in visibleTabs" :key="t.key" class="tab" :class="{on: tab===t.key}"
+                @click="tab=t.key">
+          {{ t.label }}<span v-if="t.key==='tickets' && ticketCounts.open" class="tab-badge" style="background:var(--warn-soft);color:var(--warn)">{{ ticketCounts.open }}</span>
+        </button>
+      </div>
+    </template>
     <div v-if="!visibleTabs.some(t => t.key === tab)" class="card card-pad">
       <div class="empty">当前账号没有这个页签的权限，请联系站长开通</div>
     </div>
@@ -10593,9 +10606,17 @@ const App = {
         { path: '/discuss', label: '讨论' },
         { path: '/tickets', label: '工单' },
         { path: '/messages', label: '私信', auth: true },
+        { path: '/submit', label: '提交代码', auth: true },
+        { path: '/my', label: '我的提交', auth: true },
+        { path: '/my/works', label: '我的作品', auth: true },
+        { path: '/ability', label: '能力面板', auth: true },
+        { path: '/favorites', label: '我的收藏', auth: true },
+        { path: '/lists', label: '我的题单', auth: true },
+        { path: '/contribute', label: '投稿中心' },
+        { path: '/appeal', label: '账号申诉', auth: true },
+        { path: '/settings', label: '账号设置', auth: true },
+        { path: '/preferences', label: '偏好设置', auth: true },
       ],
-      // 顶栏只保留洛谷式的一级主入口，其余功能全部收进左侧图标栏，避免顶栏拥挤
-      topNav: ['/', '/problems', '/contests', '/discuss', '/rank'],
       theme: store.theme,
       railOpen: LS.get('oj_rail_open') !== '0',
       menuOpen: false,
@@ -10630,6 +10651,11 @@ const App = {
   },
   mounted() {
     window.addEventListener('hashchange', () => {
+      // 管理后台已独立成 admin.html；旧的 #/admin 书签自动带过去
+      if (/^#\/admin(\?|$)/.test(location.hash || '')) {
+        location.href = 'admin.html' + (location.hash || '');
+        return;
+      }
       this.route = parseRoute();
       this.menuOpen = false;
       // 每次切页顺手刷一次未读数：比常驻 setInterval 省电，也不会让测试进程退不出去
@@ -10654,6 +10680,11 @@ const App = {
       this.applyTheme(this.theme);
     }
     this.applyTheme(this.theme);
+    // 直达旧后台书签（index.html#/admin）时直接转到独立后台页
+    if (/^#\/admin(\?|$)/.test(location.hash || '')) {
+      location.href = 'admin.html' + (location.hash || '');
+      return;
+    }
     this.bootstrap();
     if (/[?&]login=1/.test(qs)) this.openAuth('login');
     // 通知：登录后拉一次，之后靠切页 / 点铃铛刷新
@@ -10985,4 +11016,5 @@ Object.keys(GLOBAL_COMPONENTS).forEach(k => app.component(k, GLOBAL_COMPONENTS[k
 // 模板里写的是 <uname>，Vue 只会按 'uname' 去找，不会把 'UName' 匹配过来
 app.component('uname', UName);
 
-app.mount('#app');
+// 独立后台页 admin.html 也会加载本 bundle，只在存在前台挂载点时挂载
+if (document.getElementById('app')) app.mount('#app');

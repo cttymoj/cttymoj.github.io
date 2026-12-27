@@ -110,9 +110,17 @@ const App = {
         { path: '/discuss', label: '讨论' },
         { path: '/tickets', label: '工单' },
         { path: '/messages', label: '私信', auth: true },
+        { path: '/submit', label: '提交代码', auth: true },
+        { path: '/my', label: '我的提交', auth: true },
+        { path: '/my/works', label: '我的作品', auth: true },
+        { path: '/ability', label: '能力面板', auth: true },
+        { path: '/favorites', label: '我的收藏', auth: true },
+        { path: '/lists', label: '我的题单', auth: true },
+        { path: '/contribute', label: '投稿中心' },
+        { path: '/appeal', label: '账号申诉', auth: true },
+        { path: '/settings', label: '账号设置', auth: true },
+        { path: '/preferences', label: '偏好设置', auth: true },
       ],
-      // 顶栏只保留洛谷式的一级主入口，其余功能全部收进左侧图标栏，避免顶栏拥挤
-      topNav: ['/', '/problems', '/contests', '/discuss', '/rank'],
       theme: store.theme,
       railOpen: LS.get('oj_rail_open') !== '0',
       menuOpen: false,
@@ -147,6 +155,11 @@ const App = {
   },
   mounted() {
     window.addEventListener('hashchange', () => {
+      // 管理后台已独立成 admin.html；旧的 #/admin 书签自动带过去
+      if (/^#\/admin(\?|$)/.test(location.hash || '')) {
+        location.href = 'admin.html' + (location.hash || '');
+        return;
+      }
       this.route = parseRoute();
       this.menuOpen = false;
       // 每次切页顺手刷一次未读数：比常驻 setInterval 省电，也不会让测试进程退不出去
@@ -171,6 +184,11 @@ const App = {
       this.applyTheme(this.theme);
     }
     this.applyTheme(this.theme);
+    // 直达旧后台书签（index.html#/admin）时直接转到独立后台页
+    if (/^#\/admin(\?|$)/.test(location.hash || '')) {
+      location.href = 'admin.html' + (location.hash || '');
+      return;
+    }
     this.bootstrap();
     if (/[?&]login=1/.test(qs)) this.openAuth('login');
     // 通知：登录后拉一次，之后靠切页 / 点铃铛刷新
@@ -502,4 +520,5 @@ Object.keys(GLOBAL_COMPONENTS).forEach(k => app.component(k, GLOBAL_COMPONENTS[k
 // 模板里写的是 <uname>，Vue 只会按 'uname' 去找，不会把 'UName' 匹配过来
 app.component('uname', UName);
 
-app.mount('#app');
+// 独立后台页 admin.html 也会加载本 bundle，只在存在前台挂载点时挂载
+if (document.getElementById('app')) app.mount('#app');
